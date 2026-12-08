@@ -1,0 +1,1582 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CORE Fitness Tracker</title>
+<script>
+// Dark mode and light mode
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('core.theme'); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') {
+    try { t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark'; }
+    catch (e) { t = 'dark'; }
+  }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+
+<style>
+:root {
+    --bg: #100d24; --text: #ffffff; --muted: #c9b9e8; --title: #b77aff; --title2: #d4b5ff;
+    --panel: #211b3c; --panel-b: #49366d; --field: #393153; --field-t: #ffffff;
+    --result: #292044; --menu: #282044; --menu-b: #6040a8; --menu-h: #493077;
+    --label: #d5c8ed; --soft: #d6c9ed; --row: rgba(255,255,255,.07); --seg: rgba(0,0,0,.3);
+    --err: #ff8fa5; --foot: #9f8bc3;
+}
+:root[data-theme="light"] {
+    --bg: #f5f2ff; --text: #1f1740; --muted: #5b4e82; --title: #6a3fd0; --title2: #4f2bb0;
+    --panel: #ffffff; --panel-b: #d8ccf5; --field: #efeafc; --field-t: #1f1740;
+    --result: #f0eaff; --menu: #ffffff; --menu-b: #bba5ee; --menu-h: #e9e0ff;
+    --label: #4a3d72; --soft: #3f3365; --row: rgba(70,40,140,.07); --seg: rgba(70,40,140,.12);
+    --err: #c0264a; --foot: #6f61a0;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    transition: background .2s, color .2s;
+}
+
+.container { max-width: 480px; margin: 0 auto; padding: 0 16px 30px; }
+
+header { text-align: center; padding: 28px 10px 14px; }
+header h1 { font-size: 42px; color: var(--title); margin: 0 0 5px; letter-spacing: 4px; }
+header p { color: var(--muted); margin: 4px 0; }
+
+.screen { display: none; }
+.screen.active { display: block; }
+
+/* Toolbar: units + theme switches */
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 10px 0 8px; }
+.seg { display: inline-flex; background: var(--seg); border-radius: 20px; padding: 3px; }
+.seg button { border: 0; background: none; color: var(--muted); padding: 8px 14px; border-radius: 17px; font-size: 14px; cursor: pointer; }
+.seg button.on { background: linear-gradient(90deg, #914eea, #ad70ff); color: #fff; font-weight: bold; }
+.toolbar.mini { margin: 0; gap: 6px; justify-content: flex-end; }
+.toolbar.mini .seg button { padding: 6px 9px; font-size: 12px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 16px; }
+
+.menu-button {
+    width: 100%; padding: 19px; margin: 9px 0;
+    border: 1px solid var(--menu-b); border-radius: 17px;
+    background: var(--menu); color: var(--text);
+    font-size: 16px; text-align: left; cursor: pointer;
+}
+.menu-button:hover { background: var(--menu-h); }
+.menu-button span { font-size: 23px; margin-right: 12px; }
+
+.panel {
+    background: var(--panel); padding: 20px; margin-top: 20px;
+    border-radius: 18px; border: 1px solid var(--panel-b);
+}
+
+h2 { text-align: center; color: var(--title2); }
+h3 { margin-top: 0; }
+h4 { margin: 18px 0 8px; color: var(--title2); font-size: 15px; }
+
+label { display: block; margin-top: 15px; color: var(--label); }
+
+input, select {
+    width: 100%; padding: 13px; margin-top: 7px; border: none; border-radius: 10px;
+    background: var(--field); color: var(--field-t); font-size: 16px;
+}
+.pair { display: flex; gap: 8px; }
+.pair input { margin-top: 7px; }
+
+button.calculate {
+    width: 100%; padding: 14px; margin-top: 20px; border: none; border-radius: 12px;
+    background: linear-gradient(90deg, #914eea, #ad70ff); color: white;
+    font-weight: bold; font-size: 16px; cursor: pointer;
+}
+button.back {
+    background: transparent; border: 1px solid #8550d8; color: var(--text);
+    padding: 11px 18px; border-radius: 20px; cursor: pointer;
+}
+button.again { margin-top: 18px; }
+
+.hint { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 8px 0 0; }
+.err { color: var(--err); font-size: 14px; line-height: 1.4; margin: 14px 0 0; display: none; }
+.err.show { display: block; }
+
+.result {
+    text-align: center; padding: 20px 14px; margin-top: 18px;
+    background: var(--result); border-radius: 15px;
+}
+.result h1 { font-size: 42px; color: var(--title); margin: 10px; }
+.result p { color: var(--soft); }
+.left { text-align: left; }
+
+.status {
+    display: inline-block; padding: 7px 17px; border-radius: 20px;
+    background: #32ce86; color: #10291e; font-weight: bold;
+}
+.chip {
+    display: inline-block; padding: 3px 13px; border-radius: 14px; font-weight: bold;
+    font-size: 13px; background: rgba(145,78,234,.25); color: var(--title2); margin: 0 4px 6px;
+}
+.chip.solid { color: #10291e; }
+
+.gauge { position: relative; margin: 20px 4px 8px; }
+.bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; }
+.bar i { flex: 1; }
+.bar i:nth-child(1) { background: #3b9cf5; } .bar i:nth-child(2) { background: #2fd477; }
+.bar i:nth-child(3) { background: #f0b429; } .bar i:nth-child(4) { background: #f0506e; }
+.bar.kid i:nth-child(1) { flex: 5; } .bar.kid i:nth-child(2) { flex: 80; } .bar.kid i:nth-child(3) { flex: 10; } .bar.kid i:nth-child(4) { flex: 5; }
+.marker { position: absolute; top: 14px; width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 14px solid var(--text); transform: translateX(-50%); }
+.scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin: 22px 0 0; }
+
+.sub { margin: 18px 0 0; padding: 16px; background: var(--row); border-radius: 14px; text-align: left; }
+.sub h3 { margin: 0 0 8px; font-size: 17px; color: var(--title2); }
+.sub p { margin: 8px 0; }
+.small { font-size: 12.5px; line-height: 1.45; color: var(--muted) !important; }
+.tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+.tabs button { flex: 1; padding: 10px; border-radius: 12px; border: 1px solid var(--panel-b); background: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+.tabs button.on { background: rgba(145,78,234,.3); color: var(--text); border-color: #8550d8; }
+.tabpanel.hidden { display: none; }
+ul.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+ul.list li { padding: 9px 11px; background: var(--row); border-radius: 10px; font-size: 14px; line-height: 1.45; color: var(--soft); }
+ul.list li b { color: var(--title); }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.trio div { background: var(--row); border-radius: 12px; padding: 10px 4px; text-align: center; }
+.trio b { display: block; font-size: 19px; color: var(--text); }
+.trio span { font-size: 11.5px; color: var(--muted); }
+.trio .hl { outline: 2px solid #ad70ff; }
+details.gloss { margin-top: 14px; background: var(--row); border-radius: 14px; padding: 12px 14px; text-align: left; }
+details.gloss summary { cursor: pointer; font-weight: bold; color: var(--title2); }
+details.gloss dl { margin: 10px 0 0; }
+details.gloss dt { font-weight: bold; margin-top: 10px; color: var(--text); }
+details.gloss dd { margin: 3px 0 0; color: var(--soft); font-size: 14px; line-height: 1.45; }
+.big { font-size: 52px; font-weight: bold; color: var(--title); line-height: 1.1; margin: 8px 0 2px; }
+
+.hidden { display: none; }
+
+footer { text-align: center; color: var(--foot); margin-top: 40px; font-size: 12px; }
+
+/* =====================================================================
+   3D THEME  (depth, raised buttons, inset fields, colour-coded menu)
+   ===================================================================== */
+:root {
+    --bg2: #1b1440; --glow: rgba(150,90,255,.35);
+    --edge-hi: rgba(255,255,255,.32); --edge-lo: rgba(0,0,0,.45);
+    --sh: rgba(8,4,30,.55);
+    --inset: inset 0 3px 7px rgba(0,0,0,.45), inset 0 -1px 0 rgba(255,255,255,.08);
+    --raise: 0 1px 0 var(--edge-hi) inset, 0 10px 22px var(--sh);
+    --title-ext: #7a3fe0;
+}
+:root[data-theme="light"] {
+    --bg2: #e6dcff; --glow: rgba(150,100,255,.28);
+    --edge-hi: rgba(255,255,255,.9); --edge-lo: rgba(60,30,120,.25);
+    --sh: rgba(70,40,150,.28);
+    --inset: inset 0 3px 6px rgba(70,40,140,.22), inset 0 -1px 0 rgba(255,255,255,.9);
+    --title-ext: #9d6df0;
+}
+
+body {
+    background:
+        radial-gradient(70% 38% at 50% 0%, var(--glow) 0%, transparent 70%),
+        radial-gradient(60% 30% at 100% 100%, var(--glow) 0%, transparent 70%),
+        linear-gradient(180deg, var(--bg2) 0%, var(--bg) 55%);
+    background-attachment: fixed;
+    min-height: 100vh;
+}
+
+/* ---- Title: extruded 3D lettering ---- */
+header h1 {
+    font-size: 64px; letter-spacing: 8px; padding-left: 8px; margin: 0 0 6px; font-weight: 900;
+    color: #f1e6ff;
+    text-shadow:
+        0 1px 0 #c9a8ff, 0 2px 0 #b78cf7, 0 3px 0 #a574ee, 0 4px 0 #9460e4,
+        0 5px 0 #8450d8, 0 6px 0 var(--title-ext), 0 7px 0 #6a32c4,
+        0 12px 16px rgba(0,0,0,.45), 0 0 34px rgba(170,110,255,.55);
+}
+:root[data-theme="light"] header h1 {
+    color: #8a55e6;
+    text-shadow:
+        0 1px 0 #7a45d6, 0 2px 0 #6c38c8, 0 3px 0 #5f2eb8, 0 4px 0 #5426a8,
+        0 5px 0 #4a1f98, 0 12px 14px rgba(60,20,130,.35);
+}
+header h2 { margin: 6px 0; text-shadow: 0 2px 0 rgba(0,0,0,.28); }
+.pulse { display: block; margin: 10px auto 0; width: 150px; height: 34px; fill: none; stroke: var(--title); stroke-width: 2.4;
+    stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)) drop-shadow(0 0 6px var(--glow));
+    stroke-dasharray: 320; stroke-dashoffset: 320; animation: beat 2.6s ease-out .2s forwards; }
+@keyframes beat { to { stroke-dashoffset: 0; } }
+
+/* ---- Raised segmented toggles (units, theme, gender) ---- */
+.seg {
+    background: linear-gradient(180deg, rgba(0,0,0,.38), rgba(0,0,0,.2));
+    border-radius: 22px; padding: 4px; gap: 3px;
+    box-shadow: var(--inset), 0 1px 0 var(--edge-hi);
+}
+:root[data-theme="light"] .seg { background: linear-gradient(180deg, rgba(70,40,140,.2), rgba(70,40,140,.1)); }
+.seg button {
+    position: relative; transition: transform .12s, box-shadow .12s, background .15s;
+    border-radius: 18px; color: var(--muted); font-weight: 600;
+}
+.seg button:hover { color: var(--text); }
+.seg button.on {
+    color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.4);
+    background: linear-gradient(180deg, #b98dff 0%, #8a55e6 55%, #7340d2 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 0 #4f27a3, 0 6px 10px rgba(30,10,90,.5);
+    transform: translateY(-2px);
+}
+.seg button:active { transform: translateY(0); box-shadow: inset 0 2px 4px rgba(0,0,0,.35); }
+.seg button.on:active { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 0 #4f27a3; }
+/* colour per kind of toggle */
+.seg button[data-unit].on { background: linear-gradient(180deg, #6fd0ff 0%, #3b9cf5 55%, #2a7fd8 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 0 #17559e, 0 6px 10px rgba(10,40,110,.5); }
+.seg button[data-theme-btn="light"].on { background: linear-gradient(180deg, #ffe18a 0%, #ffb73d 55%, #f0961a 100%); color: #4a2a00; text-shadow: 0 1px 0 rgba(255,255,255,.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 3px 0 #a85d00, 0 6px 10px rgba(120,60,0,.45); }
+.seg button[data-theme-btn="dark"].on { background: linear-gradient(180deg, #6a62d8 0%, #4338b4 55%, #2f2690 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 3px 0 #17125c, 0 6px 10px rgba(10,5,60,.55); }
+.seg.gender { display: flex; width: 100%; margin-top: 7px; }
+.seg.gender button { flex: 1; padding: 12px 4px; font-size: 15px; white-space: nowrap; }
+.seg.gender button[data-v="other"] { flex: 1.7; font-size: 13px; }
+button.back { white-space: nowrap; }
+.seg.gender button[data-v="male"].on { background: linear-gradient(180deg, #7ec8ff 0%, #3b9cf5 55%, #2a7fd8 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 0 #17559e, 0 6px 10px rgba(10,40,110,.5); }
+.seg.gender button[data-v="female"].on { background: linear-gradient(180deg, #ff9ec4 0%, #f0528f 55%, #d1346f 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 0 #85123f, 0 6px 10px rgba(110,10,50,.5); }
+.seg.gender button[data-v="other"].on { background: linear-gradient(180deg, #c7a4ff 0%, #8a55e6 55%, #7340d2 100%); }
+.gender-select { position: absolute !important; width: 1px !important; height: 1px !important; margin: 0 !important; padding: 0 !important;
+    opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
+.toolbar { margin: 14px 0 16px; }
+
+/* ---- Home menu: colour-coded 3D buttons ---- */
+.menu-button {
+    --c1: #9d73ff; --c2: #6a3fd8; --c3: #3f1f9c; --ink: #fff;
+    display: flex; align-items: center; gap: 14px; position: relative;
+    width: 100%; padding: 14px 16px; margin: 16px 0; border: 0; border-radius: 22px;
+    color: var(--ink); font-size: 18px; text-align: left; cursor: pointer;
+    background: linear-gradient(180deg, var(--c1) 0%, var(--c2) 100%);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.45), inset 0 -3px 6px rgba(0,0,0,.18),
+                0 7px 0 var(--c3), 0 16px 24px var(--sh);
+    transition: transform .12s, box-shadow .12s, filter .15s;
+    overflow: hidden;
+}
+.menu-button::after { /* glossy sweep */
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 46%;
+    background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0));
+    border-radius: 22px 22px 60% 60% / 22px 22px 18px 18px; pointer-events: none;
+}
+.menu-button:hover { background: linear-gradient(180deg, var(--c1) 0%, var(--c2) 100%); filter: brightness(1.07); }
+.menu-button:active { transform: translateY(6px); box-shadow: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 6px rgba(0,0,0,.18), 0 1px 0 var(--c3), 0 6px 10px var(--sh); }
+.menu-button .ico {
+    flex: 0 0 58px; height: 58px; margin: 0; display: grid; place-items: center; font-size: 28px; border-radius: 50%;
+    background: radial-gradient(circle at 32% 26%, rgba(255,255,255,.75) 0%, rgba(255,255,255,.22) 32%, rgba(0,0,0,.12) 100%);
+    box-shadow: inset 0 -4px 8px rgba(0,0,0,.25), inset 0 2px 3px rgba(255,255,255,.6), 0 4px 8px rgba(0,0,0,.35);
+    position: relative; z-index: 1;
+}
+.menu-button .mt { flex: 1; display: block; margin: 0; font-size: inherit; position: relative; z-index: 1; }
+.menu-button .mt b { display: block; font-size: 19px; text-shadow: 0 2px 0 rgba(0,0,0,.28); }
+.menu-button .mt small { display: block; font-size: 13px; opacity: .92; margin-top: 3px; text-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.menu-button .chev { margin: 0; font-size: 34px; font-weight: 700; line-height: 1; opacity: .9; text-shadow: 0 2px 0 rgba(0,0,0,.3); position: relative; z-index: 1; }
+.menu-button.bmi   { --c1: #5be39a; --c2: #17b564; --c3: #0b7a42; --ink: #04281a; }
+.menu-button.bmi .mt b, .menu-button.bmi .mt small, .menu-button.bmi .chev { text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+.menu-button.cal   { --c1: #ffc062; --c2: #f58a1f; --c3: #b05a05; --ink: #3a1a00; }
+.menu-button.cal .mt b, .menu-button.cal .mt small, .menu-button.cal .chev { text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+.menu-button.water { --c1: #6fc6ff; --c2: #2b86ea; --c3: #164f9e; --ink: #fff; }
+
+/* ---- Cards and panels ---- */
+.panel {
+    background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0) 40%), var(--panel);
+    border: 1px solid var(--panel-b); border-radius: 24px; padding: 22px 20px;
+    box-shadow: inset 0 1px 0 var(--edge-hi), 0 6px 0 rgba(0,0,0,.25), 0 22px 36px var(--sh);
+}
+:root[data-theme="light"] .panel { box-shadow: inset 0 1px 0 #fff, 0 6px 0 rgba(120,90,200,.22), 0 22px 36px var(--sh); }
+.panel h3 { text-shadow: 0 2px 0 rgba(0,0,0,.2); }
+.result {
+    background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 50%), var(--result);
+    border-radius: 20px; box-shadow: inset 0 1px 0 var(--edge-hi), 0 5px 0 rgba(0,0,0,.2), 0 14px 24px var(--sh);
+}
+.sub, details.gloss, .trio div, ul.list li {
+    box-shadow: inset 0 1px 0 var(--edge-hi), 0 3px 0 rgba(0,0,0,.18), 0 7px 12px rgba(0,0,0,.14);
+}
+.sub { border-radius: 18px; }
+:root[data-theme="light"] .sub, :root[data-theme="light"] details.gloss, :root[data-theme="light"] .trio div, :root[data-theme="light"] ul.list li {
+    box-shadow: inset 0 1px 0 #fff, 0 3px 0 rgba(120,90,200,.16), 0 7px 12px rgba(80,50,160,.12); }
+.trio .hl { outline: 2px solid #ad70ff; box-shadow: 0 0 14px rgba(173,112,255,.55), 0 3px 0 rgba(0,0,0,.18); }
+
+/* ---- Inputs: pressed-in fields ---- */
+input, select {
+    box-shadow: var(--inset); border: 1px solid transparent; border-radius: 14px; padding: 14px;
+    transition: box-shadow .15s, border-color .15s;
+}
+input:focus, select:focus { outline: none; border-color: #ad70ff; box-shadow: var(--inset), 0 0 0 3px rgba(173,112,255,.35); }
+label { font-weight: 600; letter-spacing: .2px; }
+
+/* ---- Action buttons ---- */
+button.calculate {
+    position: relative; margin-top: 24px; padding: 16px; border-radius: 18px; font-size: 18px; letter-spacing: .5px;
+    color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.3);
+    background: linear-gradient(180deg, #b58cff 0%, #8450e6 55%, #6c3ad0 100%);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 6px 0 #4b2399, 0 14px 22px var(--sh);
+    transition: transform .1s, box-shadow .1s, filter .15s;
+}
+button.calculate:hover { filter: brightness(1.08); }
+button.calculate:active { transform: translateY(5px); box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 1px 0 #4b2399, 0 4px 8px var(--sh); }
+#bmiBtn   { background: linear-gradient(180deg, #5be39a 0%, #17b564 55%, #0f9a52 100%); color: #04281a; text-shadow: 0 1px 0 rgba(255,255,255,.4); box-shadow: inset 0 2px 0 rgba(255,255,255,.55), 0 6px 0 #0b7a42, 0 14px 22px var(--sh); }
+#calBtn   { background: linear-gradient(180deg, #ffc062 0%, #f58a1f 55%, #de7410 100%); color: #3a1a00; text-shadow: 0 1px 0 rgba(255,255,255,.4); box-shadow: inset 0 2px 0 rgba(255,255,255,.55), 0 6px 0 #b05a05, 0 14px 22px var(--sh); }
+#waterBtn { background: linear-gradient(180deg, #6fc6ff 0%, #2b86ea 55%, #2272d2 100%); box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 6px 0 #164f9e, 0 14px 22px var(--sh); }
+#bmiBtn:active   { box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 1px 0 #0b7a42, 0 4px 8px var(--sh); }
+#calBtn:active   { box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 1px 0 #b05a05, 0 4px 8px var(--sh); }
+#waterBtn:active { box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 1px 0 #164f9e, 0 4px 8px var(--sh); }
+button.back {
+    border: 0; color: var(--text); font-weight: 600; padding: 11px 18px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.06)), var(--panel);
+    box-shadow: inset 0 1px 0 var(--edge-hi), 0 4px 0 rgba(0,0,0,.35), 0 8px 12px var(--sh);
+    transition: transform .1s, box-shadow .1s;
+}
+button.back:active { transform: translateY(3px); box-shadow: inset 0 1px 0 var(--edge-hi), 0 1px 0 rgba(0,0,0,.35); }
+:root[data-theme="light"] button.back { box-shadow: inset 0 1px 0 #fff, 0 4px 0 rgba(120,90,200,.35), 0 8px 12px var(--sh); }
+.tabs button {
+    border: 0; border-radius: 14px; padding: 11px;
+    background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.02)), var(--row);
+    box-shadow: inset 0 1px 0 var(--edge-hi), 0 3px 0 rgba(0,0,0,.25);
+    transition: transform .1s, box-shadow .1s;
+}
+.tabs button.on {
+    color: #fff; font-weight: 700; text-shadow: 0 1px 1px rgba(0,0,0,.4);
+    background: linear-gradient(180deg, #b58cff 0%, #8450e6 60%, #6c3ad0 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 3px 0 #4b2399, 0 7px 10px var(--sh); transform: translateY(-2px);
+}
+.tabs button:active { transform: translateY(1px); }
+
+/* ---- Result details ---- */
+.big { text-shadow: 0 2px 0 rgba(0,0,0,.25), 0 6px 0 rgba(0,0,0,.18), 0 10px 18px rgba(0,0,0,.3); }
+.status {
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.55), 0 4px 0 rgba(0,0,0,.28), 0 8px 12px rgba(0,0,0,.25);
+}
+.chip { box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 2px 0 rgba(0,0,0,.22); }
+.bar { height: 14px; border-radius: 8px; box-shadow: inset 0 2px 3px rgba(0,0,0,.4), 0 1px 0 var(--edge-hi); }
+.marker { top: 18px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+details.gloss summary { cursor: pointer; }
+footer { text-shadow: 0 1px 0 rgba(0,0,0,.25); }
+
+@media (prefers-reduced-motion: reduce) {
+    .pulse { animation: none; stroke-dashoffset: 0; }
+    .menu-button, button.calculate, .seg button, button.back, .tabs button { transition: none; }
+}
+@media (max-width: 380px) {
+    header h1 { font-size: 54px; }
+    .menu-button .ico { flex-basis: 50px; height: 50px; font-size: 24px; }
+    .menu-button .mt small { font-size: 12px; }
+}
+
+/* =====================================================================
+   DICTIONARY button + sheet, heart-rate display
+   ===================================================================== */
+.container { padding-bottom: 84px; }
+.dict-fab {
+    position: fixed; z-index: 50; bottom: 16px; right: max(14px, calc((100vw - 480px) / 2 + 14px));
+    display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 11px; border: 0; border-radius: 20px;
+    font-size: 13px; font-weight: 700; color: #fff; cursor: pointer; text-shadow: 0 1px 1px rgba(0,0,0,.4);
+    background: linear-gradient(180deg, #8f86ff 0%, #5b4fe0 55%, #4638c4 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 4px 0 #2a2190, 0 10px 16px rgba(10,5,60,.5);
+    transition: transform .1s, box-shadow .1s;
+}
+.dict-fab[hidden] { display: none; }
+.dict-fab span { font-size: 17px; line-height: 1; }
+.dict-fab:active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 0 #2a2190, 0 4px 8px rgba(10,5,60,.5); }
+.dict-overlay { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; justify-content: center; background: rgba(5,2,25,.62); }
+.dict-overlay[hidden] { display: none; }
+.dict-sheet {
+    width: 100%; max-width: 480px; height: min(88vh, 760px); display: flex; flex-direction: column;
+    background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,0) 30%), var(--panel);
+    border: 1px solid var(--panel-b); border-bottom: 0; border-radius: 26px 26px 0 0; padding: 16px 16px 0;
+    box-shadow: inset 0 1px 0 var(--edge-hi), 0 -12px 40px rgba(0,0,0,.45); animation: sheet .22s ease-out;
+}
+@keyframes sheet { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.dict-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.dict-head h2 { margin: 0; font-size: 21px; }
+.dict-close {
+    width: 40px; height: 40px; border: 0; border-radius: 50%; font-size: 18px; cursor: pointer; color: var(--text);
+    background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.06)), var(--field);
+    box-shadow: inset 0 1px 0 var(--edge-hi), 0 3px 0 rgba(0,0,0,.35);
+}
+.dict-close:active { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--edge-hi), 0 1px 0 rgba(0,0,0,.35); }
+.dict-sub { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+#dictSearch { margin: 0 0 8px; }
+.dict-list { flex: 1; overflow-y: auto; padding: 0 2px 24px; -webkit-overflow-scrolling: touch; }
+.dict-list h4 { position: sticky; top: 0; margin: 14px 0 6px; padding: 6px 2px; background: var(--panel); color: var(--title2); text-transform: uppercase; font-size: 12px; letter-spacing: .8px; }
+.dict-list dl { margin: 0; }
+.dict-list dt { margin-top: 10px; font-weight: 700; color: var(--text); }
+.dict-list dd { margin: 3px 0 0; padding-bottom: 10px; border-bottom: 1px solid var(--panel-b); color: var(--soft); font-size: 14px; line-height: 1.5; }
+.dict-empty { text-align: center; color: var(--muted); padding: 24px 0; }
+.dict-empty[hidden] { display: none; }
+
+/* heart-rate: live badge and "reading / normal range" display */
+.hrlive { display: none; align-items: center; gap: 8px; margin-top: 9px; font-size: 14px; font-weight: 700; }
+.hrlive.show { display: flex; }
+.hrlive i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px rgba(255,255,255,.12), 0 0 10px var(--c); }
+.hrlive b { color: var(--c); }
+.hr-over { text-align: center; margin: 12px 0 6px; --c: #2fd477; }
+.hr-over .num { font-size: 54px; font-weight: 900; line-height: 1; color: var(--c); text-shadow: 0 2px 0 rgba(0,0,0,.28), 0 6px 14px rgba(0,0,0,.3); }
+.hr-over .sl { font-size: 38px; font-weight: 300; margin: 0 6px; color: var(--muted); }
+.hr-over .rg { font-size: 26px; font-weight: 700; color: var(--text); }
+.hr-over small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+.hr-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 10px 0 12px; }
+.hr-scale span { text-align: center; font-size: 11px; font-weight: 700; padding: 6px 2px; border-radius: 9px; color: #10291e; opacity: .45; box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
+.hr-scale span.now { opacity: 1; outline: 2px solid var(--text); transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 4px 0 rgba(0,0,0,.3); }
+.hr-scale .r { background: #f0506e; } .hr-scale .y { background: #f0b429; } .hr-scale .g { background: #2fd477; }
+.alertbox { margin-top: 10px; padding: 12px 14px; border-radius: 14px; border-left: 5px solid var(--c); background: var(--row); font-size: 14px; line-height: 1.5; color: var(--soft); }
+.homenote { margin: 22px 4px 0; padding: 12px 14px; border-radius: 16px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--soft);
+    background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,0)), var(--row);
+    box-shadow: inset 0 1px 0 var(--edge-hi), 0 3px 0 rgba(0,0,0,.2), 0 8px 14px rgba(0,0,0,.15); }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; font-weight: 800; color: var(--title); text-decoration: underline; cursor: pointer; }
+.resetbtn { display: block; width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 16px; cursor: pointer; font-size: 15px; font-weight: 700; color: var(--text);
+    background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.06)), var(--field);
+    box-shadow: inset 0 1px 0 var(--edge-hi), 0 4px 0 rgba(0,0,0,.3), 0 8px 12px var(--sh); transition: transform .1s, box-shadow .1s; }
+.resetbtn:active { transform: translateY(3px); box-shadow: inset 0 1px 0 var(--edge-hi), 0 1px 0 rgba(0,0,0,.3); }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- HOME SCREEN -->
+<div id="home" class="screen active">
+
+<header>
+    <h1>CORE</h1>
+    <h2 style="margin:6px 0">Personal Fitness Tracker</h2>
+    <p>Track. Monitor. Be Healthier.</p>
+    <svg class="pulse" viewBox="0 0 150 34" aria-hidden="true"><path d="M2 18 H44 L54 6 L66 30 L78 2 L88 22 L96 18 H148"/></svg>
+</header>
+
+<div class="toolbar" data-toolbar></div>
+
+<button class="menu-button bmi" onclick="showScreen('bmi')">
+    <span class="ico">🧮</span><span class="mt"><b>BMI Calculator</b><small>Body mass index and healthy range</small></span><span class="chev">›</span>
+</button>
+
+<button class="menu-button cal" onclick="showScreen('calorie')">
+    <span class="ico">🔥</span><span class="mt"><b>Calorie Measure</b><small>Daily energy needs and meal plan</small></span><span class="chev">›</span>
+</button>
+
+<button class="menu-button water" onclick="showScreen('water')">
+    <span class="ico">💧</span><span class="mt"><b>Water Intake Measure</b><small>Daily hydration target</small></span><span class="chev">›</span>
+</button>
+
+<p class="homenote"><span aria-hidden="true">&#128161;</span> If you get confused, press the <button type="button" class="linkbtn" onclick="document.getElementById('dictBtn').click()">'Dictionary'</button> for details and clarification.</p>
+
+<footer>CORE FITNESS TRACKER &middot; For ages 6 and above</footer>
+</div>
+
+<!-- BMI SCREEN -->
+<div id="bmi" class="screen">
+
+<div class="topbar">
+    <button class="back" onclick="showScreen('home')">← Back</button>
+    <div class="toolbar mini" data-toolbar></div>
+</div>
+
+<h2>BMI Calculator</h2>
+
+<div class="panel" id="bmiPanel">
+    <h3>Your Input</h3>
+
+    <label for="bmiGender">Gender</label>
+    <select id="bmiGender">
+        <option value="">Select gender</option>
+        <option value="male">Male</option>
+        <option value="female">Female</option>
+        <option value="other">Prefer not to say</option>
+    </select>
+
+    <label for="bmiAge">Age (6 and above)</label>
+    <input type="text" inputmode="numeric" id="bmiAge" placeholder="Enter your age" autocomplete="off">
+
+    <div id="bmiMonthsBox" class="hidden">
+        <label for="bmiMonths">Extra months (optional)</label>
+        <input type="text" inputmode="numeric" id="bmiMonths" placeholder="0 - 11" autocomplete="off">
+        <p class="hint">Ages 6 to 17: add the months since the last birthday for a more precise percentile. If left empty, 6 months is assumed.</p>
+    </div>
+
+    <div id="bmiWeightBox"></div>
+    <div id="bmiHeightBox"></div>
+
+    <label for="bmiHR">Resting heart rate (BPM)</label>
+    <input type="text" inputmode="numeric" id="bmiHR" placeholder="e.g. 75 (normal 60–100)" autocomplete="off">
+    <p class="hint">To measure: sit quietly for 5 minutes, count your pulse for 30 seconds and double it.</p>
+
+    <p class="err" id="bmiErr"></p>
+    <button class="calculate" id="bmiBtn" type="button">Calculate BMI</button>
+    <button class="resetbtn" type="button" data-again="bmi">&#8634; Reset all fields</button>
+</div>
+
+<div id="bmiResult" class="result hidden"></div>
+
+</div>
+
+<!-- CALORIE SCREEN -->
+<div id="calorie" class="screen">
+
+<div class="topbar">
+    <button class="back" onclick="showScreen('home')">← Back</button>
+    <div class="toolbar mini" data-toolbar></div>
+</div>
+
+<h2>Calorie Measure</h2>
+
+<div class="panel" id="calPanel">
+    <h3>Your Input</h3>
+
+    <label for="calGender">Gender</label>
+    <select id="calGender">
+        <option value="male">Male</option>
+        <option value="female">Female</option>
+    </select>
+
+    <label for="calAge">Age (6 and above)</label>
+    <input type="text" inputmode="numeric" id="calAge" placeholder="Enter age" autocomplete="off">
+
+    <div id="calWeightBox"></div>
+    <div id="calHeightBox"></div>
+
+    <label for="calHR">Resting heart rate (BPM)</label>
+    <input type="text" inputmode="numeric" id="calHR" placeholder="e.g. 75 (normal 60–100)" autocomplete="off">
+    <p class="hint">To measure: sit quietly for 5 minutes, count your pulse for 30 seconds and double it.</p>
+
+    <label for="calActivity">Activity level</label>
+    <select id="calActivity">
+        <option value="sedentary">Sedentary (little or no exercise)</option>
+        <option value="light">Lightly active (1-3 days/week)</option>
+        <option value="moderate">Moderately active (3-5 days/week)</option>
+        <option value="very">Very active (6-7 days/week)</option>
+        <option value="extra">Extra active (hard training / physical job)</option>
+    </select>
+
+    <p class="err" id="calErr"></p>
+    <button class="calculate" id="calBtn" type="button">Calculate</button>
+    <button class="resetbtn" type="button" data-again="cal">&#8634; Reset all fields</button>
+</div>
+
+<div id="calResult" class="result hidden"></div>
+
+</div>
+
+<!-- WATER SCREEN -->
+<div id="water" class="screen">
+
+<div class="topbar">
+    <button class="back" onclick="showScreen('home')">← Back</button>
+    <div class="toolbar mini" data-toolbar></div>
+</div>
+
+<h2>Water Intake Measure</h2>
+
+<div class="panel" id="waterPanel">
+    <h3>Your Input</h3>
+
+    <label for="waterGender">Gender</label>
+    <select id="waterGender">
+        <option value="male">Male</option>
+        <option value="female">Female</option>
+    </select>
+
+    <label for="waterAge">Age (6 and above)</label>
+    <input type="text" inputmode="numeric" id="waterAge" placeholder="Enter age" autocomplete="off">
+
+    <div id="waterWeightBox"></div>
+
+    <label for="waterHR">Resting heart rate (BPM)</label>
+    <input type="text" inputmode="numeric" id="waterHR" placeholder="e.g. 75 (normal 60–100)" autocomplete="off">
+    <p class="hint">To measure: sit quietly for 5 minutes, count your pulse for 30 seconds and double it.</p>
+
+    <p class="err" id="waterErr"></p>
+    <button class="calculate" id="waterBtn" type="button">Calculate</button>
+    <button class="resetbtn" type="button" data-again="water">&#8634; Reset all fields</button>
+</div>
+
+<div id="waterResult" class="result hidden"></div>
+
+</div>
+
+</div>
+
+<button class="dict-fab" id="dictBtn" type="button" aria-haspopup="dialog" aria-label="Open the dictionary" title="Dictionary"><span aria-hidden="true">&#128214;</span>Dictionary</button>
+
+<div class="dict-overlay" id="dictOverlay" hidden>
+  <div class="dict-sheet" role="dialog" aria-modal="true" aria-labelledby="dictTitle">
+    <div class="dict-head"><h2 id="dictTitle">Dictionary</h2><button class="dict-close" id="dictClose" type="button" aria-label="Close dictionary">&#10005;</button></div>
+    <p class="dict-sub">Plain-language meanings of the words used in CORE.</p>
+    <input type="search" id="dictSearch" placeholder="Search a word, e.g. protein" autocomplete="off" aria-label="Search the dictionary">
+    <div class="dict-list" id="dictList"></div>
+    <p class="dict-empty" id="dictEmpty" hidden>No matching word. Try a different spelling.</p>
+  </div>
+</div>
+
+<script>
+
+const Core = {
+  LB: 0.45359237,            // kg per pound 
+  IN: 2.54,                  // cm per inch
+  ML: { usFloz: 29.5735295625, usCup: 236.5882365, usGal: 3785.411784,
+        ukFloz: 28.4130625, ukPint: 568.26125, ukGal: 4546.09 },
+
+  parseDecimal(s){
+    const t = String(s == null ? '' : s).trim().replace(',', '.');
+    return /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN;
+  },
+  parseInteger(s){
+    const t = String(s == null ? '' : s).trim();
+    return /^\d+$/.test(t) ? parseInt(t, 10) : NaN;
+  },
+  round1(x){ return Math.round((x + Number.EPSILON) * 10) / 10; },
+  trim1(x){ const r = Core.round1(x); return Math.round(r) === r ? String(r) : r.toFixed(1); },
+
+  // ---------- age brackets ----------
+  bracket(age){ if (!(age >= 6)) return null; if (age < 13) return 'child'; if (age < 18) return 'teen'; if (age < 65) return 'adult'; return 'senior'; },
+  isYouth(bracket){ return bracket === 'child' || bracket === 'teen'; },
+  LABELS: { child: 'Child (6\u201312)', teen: 'Teen (13–17)', adult: 'Adult (18–64)', senior: 'Senior (65+)' },
+
+  
+  splitLb(kg){
+    const tenths = Math.round(kg / Core.LB * 10), st = Math.floor(tenths / 140);
+    return { st: st, lb: (tenths - st * 140) / 10 };
+  },
+  splitIn(cm){
+    const tenths = Math.round(cm / Core.IN * 10), ft = Math.floor(tenths / 120);
+    return { ft: ft, inch: (tenths - ft * 120) / 10 };
+  },
+  fmtWeight(kg, unit){
+    if (unit === 'us') return Core.trim1(kg / Core.LB) + ' lb';
+    if (unit === 'uk'){ const s = Core.splitLb(kg); return (s.st > 0 ? s.st + ' st ' : '') + Core.trim1(s.lb) + ' lb'; }
+    return Core.trim1(kg) + ' kg';
+  },
+  fmtHeight(cm, unit){
+    if (unit === 'metric') return Core.trim1(cm) + ' cm';
+    const s = Core.splitIn(cm); return s.ft + ' ft ' + Core.trim1(s.inch) + ' in';
+  },
+  // Water volume 
+  waterDisplay(ml, unit){
+    const M = Core.ML;
+    if (unit === 'us'){
+      return { big: String(Math.round(ml / M.usFloz)), unit: 'fl oz',
+               sub: '≈ ' + (ml / M.usCup).toFixed(1) + ' cups (8 fl oz) · ' + (ml / M.usGal).toFixed(2) + ' US gallon' };
+    }
+    if (unit === 'uk'){
+      return { big: (ml / M.ukPint).toFixed(2), unit: 'pints',
+               sub: '≈ ' + (ml / M.ukFloz).toFixed(0) + ' UK fl oz · ' + (ml / M.ukGal).toFixed(2) + ' UK gallon' };
+    }
+    return { big: (Math.round(ml / 10) / 100).toFixed(2), unit: 'L',
+             sub: '≈ ' + Math.round(ml / 250) + ' glasses (250 mL each) · ' + ml.toLocaleString('en-US') + ' mL' };
+  },
+
+  // ---------- BMI ----------
+  bmi(kg, cm){ const m = cm / 100; return kg / (m * m); },
+  bmiCategory(b){ // b = BMI for adults and seniors
+    if (b < 18.5) return { key:'under',  label:'Underweight',   color:'#3b9cf5', desc:'Your BMI is below the healthy range (18.5 – 24.9).' };
+    if (b < 25)   return { key:'normal', label:'Normal Weight', color:'#2fd477', desc:'Your BMI is within the healthy range (18.5 – 24.9).' };
+    if (b < 30)   return { key:'over',   label:'Overweight',    color:'#f0b429', desc:'Your BMI is above the healthy range (18.5 – 24.9).' };
+    return               { key:'obese',  label:'Obesity range', color:'#f0506e', desc:'Your BMI is well above the healthy range (18.5 – 24.9).' };
+  },
+  healthyWeightRange(cm){ const m2 = Math.pow(cm / 100, 2); return { min: 18.5 * m2, max: 24.9 * m2 }; },
+  gaugePos(b){
+    const pts = [[15,0],[18.5,25],[25,50],[30,75],[40,100]];
+    if (b <= 15) return 0;
+    if (b >= 40) return 100;
+    for (let i = 1; i < pts.length; i++){
+      if (b <= pts[i][0]){ const a = pts[i-1], c = pts[i]; return a[1] + (b - a[0]) / (c[0] - a[0]) * (c[1] - a[1]); }
+    }
+    return 100;
+  },
+  
+  bodyFat(bmi, age, sex){
+    if (sex !== 'male' && sex !== 'female') return null;
+    const bf = 1.2 * bmi + 0.23 * age - 10.8 * (sex === 'male' ? 1 : 0) - 5.4;
+    return (bf < 3 || bf > 60) ? null : bf;
+  },
+
+  // ---------- calories ----------
+  ACTIVITY: { sedentary:1.2, light:1.375, moderate:1.55, very:1.725, extra:1.9 },
+  bmr(sex, kg, cm, age){ return 10*kg + 6.25*cm - 5*age + (sex === 'male' ? 5 : -161); }, 
+  // Children and teens 6-17
+  YOUTH_PA: { male: { sedentary:1.00, low:1.13, active:1.26, very:1.42 }, female: { sedentary:1.00, low:1.16, active:1.31, very:1.56 } },
+  YOUTH_MAP: { sedentary:'sedentary', light:'low', moderate:'active', very:'very', extra:'very' },
+  youthEER(sex, age, kg, cm, activity){
+    const pa = Core.YOUTH_PA[sex][Core.YOUTH_MAP[activity]], h = cm / 100, growth = age < 9 ? 20 : 25; 
+    return sex === 'male'
+      ? 88.5 - 61.9 * age + pa * (26.7 * kg + 903 * h) + growth
+      : 135.3 - 30.8 * age + pa * (10.0 * kg + 934 * h) + growth;
+  },
+  macros(bracket, kcal, kg){
+    let protein, fat;
+    if (Core.isYouth(bracket)){ protein = Math.round(kcal * 0.15 / 4); fat = Math.round(kcal * 0.27 / 9); }
+    else {
+      const perKg = bracket === 'senior' ? 1.2 : 1.0;
+      protein = Math.max(Math.round(perKg * kg), Math.round(kcal * 0.10 / 4));
+      fat = Math.round(kcal * 0.25 / 9);
+    }
+    const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+    return { protein: protein, fat: fat, carbs: carbs };
+  },
+  calories(bracket, sex, age, kg, cm, activity){
+    let maintain, bmr = null, lose = null, gain = null;
+    if (Core.isYouth(bracket)){
+      maintain = Math.round(Core.youthEER(sex, age, kg, cm, activity));
+    } else {
+      const b = Core.bmr(sex, kg, cm, age), tdee = b * Core.ACTIVITY[activity];
+      bmr = Math.round(b); maintain = Math.round(tdee);
+      if (bracket === 'adult'){ lose = Math.round(Math.max(tdee - 500, b)); gain = Math.round(tdee + 300); }
+    }
+    const split = Core.isYouth(bracket) ? [0.25, 0.30, 0.30] : [0.25, 0.35, 0.30];
+    const b1 = Math.round(maintain * split[0]), l1 = Math.round(maintain * split[1]), d1 = Math.round(maintain * split[2]);
+    return { bracket: bracket, bmr: bmr, maintain: maintain, lose: lose, gain: gain,
+             macros: Core.macros(bracket, maintain, kg),
+             meals: { breakfast: b1, lunch: l1, dinner: d1, snacks: maintain - b1 - l1 - d1 },
+             split: split };
+  },
+  // WHO limits expressed in grams for a given daily energy intake.
+  whoLimits(kcal){
+    return { sugar10: Math.round(kcal * 0.10 / 4), sugar5: Math.round(kcal * 0.05 / 4),
+             satFat: Math.round(kcal * 0.10 / 9), fatMin: Math.round(kcal * 0.15 / 9), fatMax: Math.round(kcal * 0.30 / 9) };
+  },
+
+  // ---------- water ----------
+  // Children and teens: IOM (2004) adequate intake of total water (4-8 y: 1.7 L; 9-13 y: 2.4 L boys, 2.1 L girls;
+  // 14-18 y: 3.3 L, 2.3 L) less the roughly 20% that comes from food, rounded to 100 mL.
+  youthWaterMl(sex, age){
+    const ai = age < 9 ? 1.7 : age < 14 ? (sex === 'male' ? 2.4 : 2.1) : (sex === 'male' ? 3.3 : 2.3);
+    return Math.round(ai * 1000 * 0.8 / 100) * 100;
+  },
+  // Adults and seniors: 30 mL per kg (male) or 27 mL per kg (female).
+  water(bracket, sex, age, kg){
+    return Core.isYouth(bracket) ? Core.youthWaterMl(sex, age) : Math.round(kg * (sex === 'male' ? 30 : 27));
+  },
+
+  // ---------- child and teen BMI-for-age (CDC 2000 growth charts) ----------
+  // LMS reference values for ages 71.5 to 216.5 months (6 to 17 years), from the CDC file "BMI-for-age charts, 2 to 20 years"
+  // (bmiagerev). Each row is [age in months, L, M, S]. Boys and girls have separate tables.
+  CDC_BMI: { male: [[71.5,-3.182893018,15.379908859,0.0823697413],[72.5,-3.21170511,15.383532169,0.0830481778],[73.5,-3.23694834,15.388310046,0.0837410207],[74.5,-3.25876011,15.39422883,0.0844476998],[75.5,-3.277281546,15.40127496,0.0851676514],[76.5,-3.292683774,15.40943252,0.0859001836],[77.5,-3.305124073,15.418686911,0.0866446671],[78.5,-3.314768951,15.429022732,0.0874004212],[79.5,-3.321785992,15.440424387,0.0881667444],[80.5,-3.326345795,15.452875806,0.088942897],[81.5,-3.328602731,15.466362178,0.0897282019],[82.5,-3.328725277,15.480867041,0.0905218748],[83.5,-3.32687018,15.496374654,0.0913231621],[84.5,-3.323188896,15.512869363,0.0921313054],[85.5,-3.317827016,15.530335632,0.0929455443],[86.5,-3.310923871,15.548758065,0.0937651184],[87.5,-3.302612272,15.568121426,0.0945892702],[88.5,-3.293018361,15.588410651,0.0954172465],[89.5,-3.282260813,15.60961101,0.0962483005],[90.5,-3.270454609,15.63170735,0.0970816941],[91.5,-3.257703616,15.654685628,0.0979166976],[92.5,-3.244108214,15.678531387,0.0987525931],[93.5,-3.229761713,15.703230518,0.0995886749],[94.5,-3.214751287,15.728769113,0.1004242507],[95.5,-3.199158184,15.755133465,0.1012586429],[96.5,-3.18305795,15.782310065,0.1020911894],[97.5,-3.166520664,15.810285603,0.1029212448],[98.5,-3.1496103,15.839047084,0.1037481885],[99.5,-3.132389637,15.868581229,0.1045713862],[100.5,-3.114911153,15.898875618,0.1053902685],[101.5,-3.097226399,15.929917651,0.1062042575],[102.5,-3.079383079,15.961694805,0.1070127883],[103.5,-3.061423765,15.994194894,0.1078153274],[104.5,-3.043386071,16.027406071,0.1086113736],[105.5,-3.025310003,16.061315897,0.1094003876],[106.5,-3.007225737,16.095912922,0.1101819146],[107.5,-2.989164598,16.131185315,0.1109554781],[108.5,-2.971148225,16.167122344,0.1117206908],[109.5,-2.953208047,16.203711677,0.1124770587],[110.5,-2.935363951,16.240942388,0.1132241995],[111.5,-2.917635157,16.278803458,0.1139617339],[112.5,-2.900039803,16.317283847,0.1146892914],[113.5,-2.882593796,16.356372672,0.1154065227],[114.5,-2.865311266,16.396059161,0.1161130971],[115.5,-2.848204697,16.436332645,0.1168087018],[116.5,-2.831285052,16.477182556,0.1174930418],[117.5,-2.81456189,16.518598425,0.1181658396],[118.5,-2.79804347,16.560569873,0.1188268351],[119.5,-2.781736856,16.603086612,0.1194757852],[120.5,-2.765648008,16.646138439,0.1201124636],[121.5,-2.749782197,16.689715178,0.1207366562],[122.5,-2.734142443,16.733806953,0.1213481813],[123.5,-2.718732873,16.778403632,0.121946849],[124.5,-2.703555506,16.82349538,0.1225325012],[125.5,-2.688611957,16.869072375,0.1231049908],[126.5,-2.673903164,16.915124866,0.1236641859],[127.5,-2.659429443,16.961643168,0.1242099694],[128.5,-2.645190534,17.00861766,0.1247422387],[129.5,-2.631185649,17.056038787,0.1252609054],[130.5,-2.617413511,17.103897052,0.125765895],[131.5,-2.603872392,17.152183022,0.1262571467],[132.5,-2.590560148,17.200887318,0.1267346133],[133.5,-2.577474253,17.250000623,0.1271982604],[134.5,-2.564611831,17.299513673,0.1276480666],[135.5,-2.551969684,17.349417258,0.128084023],[136.5,-2.539539972,17.399703081,0.1285061919],[137.5,-2.527325681,17.450360715,0.1289144974],[138.5,-2.515320235,17.501381606,0.1293090012],[139.5,-2.503519447,17.552756739,0.1296897408],[140.5,-2.491918934,17.604477144,0.1300567649],[141.5,-2.480514136,17.656533895,0.1304101325],[142.5,-2.469300331,17.708918107,0.1307499132],[143.5,-2.458272656,17.761620938,0.1310761867],[144.5,-2.447426113,17.814633586,0.1313890423],[145.5,-2.436755595,17.867947289,0.1316885791],[146.5,-2.426255887,17.92155332,0.1319749052],[147.5,-2.415921689,17.975442992,0.1322481377],[148.5,-2.405747619,18.029607653,0.1325084026],[149.5,-2.395728233,18.084038684,0.1327558343],[150.5,-2.385858029,18.138727501,0.1329905752],[151.5,-2.376131459,18.193665552,0.133212776],[152.5,-2.366542942,18.248844314,0.1334225948],[153.5,-2.357086871,18.304255296,0.1336201973],[154.5,-2.347757625,18.359890034,0.1338057563],[155.5,-2.338549576,18.415740092,0.1339794518],[156.5,-2.3294571,18.471797059,0.1341414703],[157.5,-2.320474586,18.528052549,0.1342920051],[158.5,-2.311596446,18.584498199,0.1344312555],[159.5,-2.302817124,18.641125665,0.134559427],[160.5,-2.294131107,18.697926627,0.1346767311],[161.5,-2.285532933,18.754892781,0.1347833849],[162.5,-2.277017201,18.812015839,0.1348796107],[163.5,-2.268578584,18.869287528,0.1349656365],[164.5,-2.260211837,18.92669959,0.1350416951],[165.5,-2.251911809,18.984243775,0.1351080243],[166.5,-2.243673453,19.041911845,0.1351648666],[167.5,-2.235491842,19.099695568,0.1352124688],[168.5,-2.227362173,19.157586716,0.1352510825],[169.5,-2.21927979,19.215577065,0.1352809633],[170.5,-2.211240187,19.27365839,0.1353023707],[171.5,-2.203239029,19.331822466,0.1353155684],[172.5,-2.195272161,19.390061061,0.1353208237],[173.5,-2.187335625,19.448365938,0.1353184074],[174.5,-2.179425674,19.506728848,0.1353085942],[175.5,-2.171538789,19.565141532,0.1352916617],[176.5,-2.163671689,19.623595714,0.1352678911],[177.5,-2.155821357,19.682083101,0.1352375667],[178.5,-2.147985046,19.740595376,0.1352009759],[179.5,-2.140160305,19.799124201,0.1351584088],[180.5,-2.132344989,19.857661209,0.1351101588],[181.5,-2.124537282,19.916198004,0.1350565219],[182.5,-2.116735712,19.974726154,0.1349977968],[183.5,-2.108939167,20.033237194,0.134934285],[184.5,-2.10114692,20.091722615,0.1348662908],[185.5,-2.093358637,20.15017387,0.1347941208],[186.5,-2.085574403,20.208582361,0.1347180845],[187.5,-2.077794735,20.266939444,0.1346384938],[188.5,-2.070020599,20.325236424,0.1345556632],[189.5,-2.062253431,20.383464548,0.1344699098],[190.5,-2.054495145,20.441615008,0.1343815533],[191.5,-2.046748156,20.499678935,0.1342909159],[192.5,-2.039015385,20.557647399,0.1341983225],[193.5,-2.031300282,20.615511404,0.1341041006],[194.5,-2.023606828,20.673261889,0.1340085806],[195.5,-2.015942013,20.730889051,0.1339120657],[196.5,-2.008305745,20.788385102,0.1338149542],[197.5,-2.000706389,20.845740029,0.1337175518],[198.5,-1.993150137,20.902944494,0.1336202002],[199.5,-1.985643741,20.959989088,0.1335232441],[200.5,-1.97819451,21.01686433,0.1334270316],[201.5,-1.970810308,21.073560674,0.1333319137],[202.5,-1.96349954,21.130068501,0.1332382449],[203.5,-1.956271141,21.186378131,0.1331463832],[204.5,-1.949134561,21.242479819,0.1330566901],[205.5,-1.942099744,21.298363759,0.1329695305],[206.5,-1.935177101,21.354020094,0.1328852735],[207.5,-1.92837748,21.409438911,0.1328042916],[208.5,-1.921712136,21.464610257,0.1327269615],[209.5,-1.915192685,21.519524136,0.1326536641],[210.5,-1.908831065,21.574170525,0.1325847841],[211.5,-1.902639482,21.628539373,0.1325207109],[212.5,-1.896630358,21.682620618,0.1324618378],[213.5,-1.890816268,21.736404191,0.1324085629],[214.5,-1.885209876,21.789880029,0.1323612888],[215.5,-1.879823505,21.843038191,0.1323204265],[216.5,-1.874670324,21.895868501,0.1322863818]],
+    female: [[71.5,-3.245937506,15.204413348,0.0929080476],[72.5,-3.225606516,15.216902957,0.0938030328],[73.5,-3.204146115,15.230581504,0.0947119161],[74.5,-3.181690237,15.245427448,0.0956335947],[75.5,-3.158363475,15.261419664,0.096566992],[76.5,-3.134282833,15.278537278,0.0975110459],[77.5,-3.109557879,15.296759667,0.0984647101],[78.5,-3.084290931,15.316066442,0.0994269552],[79.5,-3.058577292,15.336437447,0.1003967693],[80.5,-3.032505499,15.357852744,0.1013731591],[81.5,-3.0061576,15.380292613,0.1023551503],[82.5,-2.979609448,15.403737535,0.1033417884],[83.5,-2.952930993,15.428168191,0.1043321392],[84.5,-2.926186592,15.453565452,0.1053252892],[85.5,-2.899435307,15.479910374,0.1063203463],[86.5,-2.872731211,15.507184187,0.1073164399],[87.5,-2.846123683,15.535368293,0.1083127212],[88.5,-2.819657704,15.564444257,0.1093083637],[89.5,-2.793374145,15.594393802,0.1103025629],[90.5,-2.767310047,15.625198798,0.111294537],[91.5,-2.741498897,15.656841259,0.1122835261],[92.5,-2.715970894,15.689303334,0.113268793],[93.5,-2.690753197,15.722567299,0.1142496222],[94.5,-2.665870146,15.756615553,0.1152253207],[95.5,-2.641343436,15.791430622,0.1161952181],[96.5,-2.617192204,15.826995169,0.1171586674],[97.5,-2.593430614,15.863292407,0.1181150731],[98.5,-2.570076037,15.900304841,0.1190638073],[99.5,-2.547141473,15.938015446,0.1200042898],[100.5,-2.524635245,15.976407871,0.1209359936],[101.5,-2.502569666,16.015464834,0.1218583548],[102.5,-2.48095189,16.055169844,0.1227708703],[103.5,-2.459785573,16.09550688,0.1236730846],[104.5,-2.439080117,16.136458809,0.1245644841],[105.5,-2.418838304,16.178009551,0.125444639],[106.5,-2.399063683,16.220142813,0.1263131206],[107.5,-2.379756861,16.262842771,0.1271695453],[108.5,-2.360920527,16.306093162,0.1280135154],[109.5,-2.342557728,16.349877586,0.1288446388],[110.5,-2.324663326,16.39418118,0.1296626372],[111.5,-2.307240716,16.438987413,0.1304671382],[112.5,-2.290287663,16.484280823,0.1312578524],[113.5,-2.273803847,16.530045538,0.1320344789],[114.5,-2.257782149,16.57626713,0.132796819],[115.5,-2.242227723,16.62292864,0.1335445247],[116.5,-2.227132805,16.670015716,0.1342774356],[117.5,-2.212495585,16.717512877,0.1349953236],[118.5,-2.19831275,16.765404961,0.1356979956],[119.5,-2.184580762,16.813676886,0.1363852755],[120.5,-2.171295888,16.862313656,0.1370570042],[121.5,-2.158454232,16.911300357,0.1377130391],[122.5,-2.146051754,16.960622156,0.1383532537],[123.5,-2.134084303,17.010264304,0.1389775374],[124.5,-2.122547629,17.060212133,0.1395857952],[125.5,-2.111437411,17.110451055,0.1401779469],[126.5,-2.100749266,17.160966564,0.1407539274],[127.5,-2.090478774,17.211744236,0.1413136859],[128.5,-2.080621484,17.262769728,0.1418571858],[129.5,-2.071172932,17.314028776,0.1423844043],[130.5,-2.062128649,17.365507199,0.1428953318],[131.5,-2.053484173,17.417190895,0.143389972],[132.5,-2.045235058,17.469065845,0.1438683412],[133.5,-2.03737688,17.52111811,0.1443304685],[134.5,-2.029906684,17.573333469,0.1447763715],[135.5,-2.022817914,17.625698688,0.1452061381],[136.5,-2.016107084,17.678199868,0.1456198193],[137.5,-2.009769905,17.730823397,0.1460174906],[138.5,-2.003802134,17.783555746,0.1463992386],[139.5,-1.998199572,17.836383471,0.1467651605],[140.5,-1.992958064,17.889293209,0.1471153639],[141.5,-1.988073505,17.942271684,0.1474499668],[142.5,-1.983541835,17.995305704,0.1477690965],[143.5,-1.979359041,18.048382162,0.1480728906],[144.5,-1.975521156,18.101488036,0.1483614954],[145.5,-1.972024258,18.154610394,0.1486350668],[146.5,-1.968864465,18.207736386,0.1488937694],[147.5,-1.966037938,18.260853253,0.1491377764],[148.5,-1.963540872,18.313948324,0.1493672695],[149.5,-1.961369499,18.367009017,0.1495824386],[150.5,-1.959520079,18.420022839,0.1497834816],[151.5,-1.9579889,18.472977388,0.1499706043],[152.5,-1.956772271,18.525860352,0.1501440201],[153.5,-1.95586652,18.578659513,0.1503039498],[154.5,-1.955267984,18.631362745,0.1504506214],[155.5,-1.954973011,18.683958013,0.1505842702],[156.5,-1.954977947,18.736433381,0.1507051384],[157.5,-1.955279136,18.788777004,0.1508134748],[158.5,-1.955872909,18.840977134,0.1509095352],[159.5,-1.956755579,18.893022121,0.1509935818],[160.5,-1.957923436,18.944900411,0.1510658829],[161.5,-1.959372737,18.996600549,0.1511267136],[162.5,-1.9610997,19.048111179,0.1511763547],[163.5,-1.963100496,19.099421046,0.1512150935],[164.5,-1.96537124,19.150518994,0.1512432229],[165.5,-1.967907983,19.201393971,0.1512610419],[166.5,-1.970706706,19.252035026,0.1512688553],[167.5,-1.973763307,19.302431312,0.1512669735],[168.5,-1.977073595,19.352572085,0.1512557127],[169.5,-1.980633277,19.402446707,0.1512353947],[170.5,-1.984437954,19.452044646,0.1512063468],[171.5,-1.988483106,19.501355476,0.1511689019],[172.5,-1.992764085,19.550368876,0.1511233983],[173.5,-1.997276103,19.599074637,0.1510701797],[174.5,-2.002014224,19.647462655,0.1510095954],[175.5,-2.00697335,19.695522937,0.1509419999],[176.5,-2.012148213,19.743245597,0.1508677534],[177.5,-2.017533363,19.790620862,0.1507872211],[178.5,-2.023123159,19.837639068,0.1507007738],[179.5,-2.028911755,19.884290662,0.1506087878],[180.5,-2.034893091,19.930566203,0.1505116446],[181.5,-2.041060881,19.976456361,0.1504097312],[182.5,-2.047408604,20.021951917,0.1503034402],[183.5,-2.05392949,20.067043765,0.1501931693],[184.5,-2.060616513,20.11172291,0.1500793222],[185.5,-2.067462375,20.155980469,0.1499623077],[186.5,-2.074459502,20.199807672,0.1498425404],[187.5,-2.081600029,20.243195857,0.1497204407],[188.5,-2.088875793,20.286136477,0.1495964342],[189.5,-2.096278323,20.328621093,0.1494709526],[190.5,-2.103798828,20.370641376,0.1493444333],[191.5,-2.111428194,20.412189106,0.1492173194],[192.5,-2.119156972,20.453256172,0.14909006],[193.5,-2.126975375,20.49383457,0.1489631101],[194.5,-2.134873266,20.5339164,0.1488369306],[195.5,-2.142840157,20.573493869,0.1487119885],[196.5,-2.150865204,20.612559285,0.1485887569],[197.5,-2.158937201,20.651105058,0.1484677151],[198.5,-2.167044578,20.689123698,0.1483493484],[199.5,-2.175176987,20.726607282,0.1482341202],[200.5,-2.183317362,20.763550105,0.148122614],[201.5,-2.191457792,20.799943374,0.1480152488],[202.5,-2.199583649,20.83578051,0.1479125643],[203.5,-2.207681525,20.871054493,0.1478150781],[204.5,-2.215737645,20.905758394,0.1477233147],[205.5,-2.223739902,20.939884769,0.1476377678],[206.5,-2.231667995,20.973428578,0.1475590832],[207.5,-2.239511942,21.006381705,0.1474877162],[208.5,-2.247257081,21.038737402,0.1474242097],[209.5,-2.254885145,21.070489959,0.1473691743],[210.5,-2.26238209,21.101632407,0.147323144],[211.5,-2.269731517,21.132158447,0.1472866982],[212.5,-2.276917229,21.162061708,0.1472604146],[213.5,-2.283925442,21.191335097,0.1472448281],[214.5,-2.290731442,21.219974716,0.1472406828],[215.5,-2.29732427,21.247972623,0.147248467],[216.5,-2.303687802,21.275322389,0.1472687698]] },
+  erfc(x){ // Numerical Recipes erfcc, fractional error < 1.2e-7
+    const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+    const r = t * Math.exp(-z*z - 1.26551223 + t*(1.00002368 + t*(0.37409196 + t*(0.09678418 + t*(-0.18628806 + t*(0.27886807 + t*(-1.13520398 + t*(1.48851587 + t*(-0.82215223 + t*0.17087277)))))))));
+    return x >= 0 ? r : 2 - r;
+  },
+  normCdf(z){ return 0.5 * Core.erfc(-z / Math.SQRT2); },
+  lmsAt(sex, ageMonths){ // linear interpolation between neighbouring table rows
+    const t = Core.CDC_BMI[sex];
+    if (!t || ageMonths < t[0][0] || ageMonths > t[t.length - 1][0]) return null;
+    let i = 1;
+    while (i < t.length - 1 && t[i][0] < ageMonths) i++;
+    const a = t[i-1], b = t[i], f = (ageMonths - a[0]) / (b[0] - a[0]);
+    return { L: a[1] + f*(b[1]-a[1]), M: a[2] + f*(b[2]-a[2]), S: a[3] + f*(b[3]-a[3]) };
+  },
+  lmsZ(bmi, L, M, S){ return L === 0 ? Math.log(bmi / M) / S : (Math.pow(bmi / M, L) - 1) / (L * S); },
+  bmiAtZ(L, M, S, z){ return L === 0 ? M * Math.exp(S * z) : M * Math.pow(1 + L * S * z, 1 / L); },
+  Z5: -1.644853627, Z85: 1.036433389,
+  youthBmiCategory(pct){
+    if (pct < 5)  return { key:'under',  label:'Underweight',    color:'#3b9cf5' };
+    if (pct < 85) return { key:'healthy', label:'Healthy Weight', color:'#2fd477' };
+    if (pct < 95) return { key:'over',    label:'Overweight',     color:'#f0b429' };
+    return               { key:'obese',   label:'Obesity',        color:'#f0506e' };
+  },
+  // ageMonths = exact age in months used for the lookup (completed months + 0.5, or years x 12 + 6 when months are unknown).
+  youthBmi(sex, ageMonths, kg, cm){
+    const h2 = Math.pow(cm / 100, 2), bmi = kg / h2, lms = Core.lmsAt(sex, ageMonths);
+    if (!lms) return null;
+    const z = Core.lmsZ(bmi, lms.L, lms.M, lms.S);
+    const pct = Math.min(99.9, Math.max(0.1, Core.normCdf(z) * 100));
+    return { bmi: bmi, z: z, pct: pct, cat: Core.youthBmiCategory(pct),
+             minKg: Core.bmiAtZ(lms.L, lms.M, lms.S, Core.Z5) * h2,   // 5th percentile weight at this height
+             maxKg: Core.bmiAtZ(lms.L, lms.M, lms.S, Core.Z85) * h2 }; // 85th percentile weight at this height
+  },
+  ordinal(n){
+    const r = Math.round(n), t = r % 100;
+    if (t >= 11 && t <= 13) return r + 'th';
+    return r + ({ 1: 'st', 2: 'nd', 3: 'rd' }[r % 10] || 'th');
+  },
+
+  // ---------- heart rate ----------
+  maxHR(age){ return Math.round(208 - 0.7 * age); }, // Tanaka
+  heartRate(bracket, age, rhr){
+    const max = Core.maxHR(age), hrr = max - rhr;
+    if (Core.isYouth(bracket)){ // % of max heart rate (ACSM bands)
+      const z = (a, b) => [Math.round(a * max), Math.round(b * max)];
+      return { rhr: rhr, max: max, hrr: hrr, method: 'max', light: z(0.57, 0.63), moderate: z(0.64, 0.76), vigorous: z(0.77, 0.95) };
+    }
+    const z = (a, b) => [Math.round(rhr + a * hrr), Math.round(rhr + b * hrr)]; // Karvonen (heart-rate reserve)
+    return { rhr: rhr, max: max, hrr: hrr, method: 'reserve', light: z(0.30, 0.39), moderate: z(0.40, 0.59), vigorous: z(0.60, 0.89) };
+  },
+  // Resting heart-rate bands: green 60-100, yellow 40-59 and 101-135, red under 40 and from 136.
+  restingStatus(rhr){
+    const G = '#2fd477', Y = '#f0b429', R = '#f0506e', range = '60–100';
+    if (rhr < 40)   return { idx: 0, key: 'verylow',  level: 'red',    label: 'Very low', color: R, range: range, text: 'A resting heart rate below 40 bpm is far below the usual range. First check that you counted correctly (count a full 60 seconds). If the reading is accurate, see a doctor soon, and get emergency help if you also feel faint, confused or have chest pain.' };
+    if (rhr < 60)   return { idx: 1, key: 'low',      level: 'yellow', label: 'Low',      color: Y, range: range, text: 'A resting heart rate of 40–59 bpm is below the usual range. It is common in well-trained people and can be normal for you. If you are not an athlete and feel dizzy, faint or very tired, check with a doctor.' };
+    if (rhr <= 100) return { idx: 2, key: 'normal',   level: 'green',  label: 'Normal',   color: G, range: range, text: 'Your resting heart rate is within the usual healthy range (60–100 bpm).' };
+    if (rhr <= 135) return { idx: 3, key: 'elevated', level: 'yellow', label: 'Elevated', color: Y, range: range, text: 'A resting heart rate of 101–135 bpm is above the usual range. Caffeine, stress, fever, dehydration, poor sleep or recent activity can raise it. Rest for 5 minutes and measure again; if it stays above 100, check with a doctor.' };
+    return                 { idx: 4, key: 'high',     level: 'red',    label: 'High',     color: R, range: range, text: 'A resting heart rate of 136 bpm or more is well above the usual range. Sit and rest for 10 minutes and measure again. If it stays this high, see a doctor soon, and call emergency services if you also have chest pain, trouble breathing, fainting or severe dizziness.' };
+  }
+};
+// ==CALC-END==
+
+// =====================================================================
+// SCREENS, UNITS, THEME
+// =====================================================================
+
+// SCREEN NAVIGATION
+function showScreen(screenName) {
+    let screens = document.querySelectorAll(".screen");
+    screens.forEach(function(screen) { screen.classList.remove("active"); });
+    document.getElementById(screenName).classList.add("active");
+    window.scrollTo(0, 0);
+}
+
+(function () {
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.prototype.slice.call(document.querySelectorAll(s));
+  const fmt = n => n.toLocaleString('en-US');
+
+  const store = {
+    get(k){ try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  const UNIT_LABEL = { metric: 'Metric', us: 'US', uk: 'UK' };
+  const state = { unit: 'metric', theme: document.documentElement.getAttribute('data-theme') || 'dark' };
+  const saved = store.get('core.unit');
+  if (saved === 'metric' || saved === 'us' || saved === 'uk') state.unit = saved;
+  const model = { bmi: null, cal: null, water: null };
+
+  /* ---------------- toolbar ---------------- */
+  function toolbarHTML(){
+    return '<div class="seg" role="group" aria-label="Measurement units">' +
+      ['metric','us','uk'].map(u => '<button type="button" data-unit="' + u + '">' + UNIT_LABEL[u] + '</button>').join('') +
+      '</div><div class="seg" role="group" aria-label="Theme">' +
+      '<button type="button" data-theme-btn="light">☀ Light</button><button type="button" data-theme-btn="dark">🌙 Dark</button></div>';
+  }
+  function syncToolbars(){
+    $$('[data-unit]').forEach(b => b.classList.toggle('on', b.dataset.unit === state.unit));
+    $$('[data-theme-btn]').forEach(b => b.classList.toggle('on', b.dataset.themeBtn === state.theme));
+  }
+  $$('[data-toolbar]').forEach(el => { el.innerHTML = toolbarHTML(); });
+
+  
+  ['bmi', 'cal', 'water'].forEach(p => {
+    const inp = $('#' + p + 'HR');
+    const live = document.createElement('div'); live.className = 'hrlive'; live.setAttribute('aria-live', 'polite');
+    inp.insertAdjacentElement('afterend', live);
+    inp.addEventListener('input', () => {
+      const v = Core.parseInteger(inp.value);
+      if (isNaN(v) || v < 30 || v > 200) { live.className = 'hrlive'; live.innerHTML = ''; return; }
+      const st = Core.restingStatus(v);
+      live.className = 'hrlive show'; live.style.setProperty('--c', st.color);
+      live.innerHTML = '<i></i><span><b>' + v + ' / ' + st.range + '</b> bpm &middot; ' + st.label + '</span>';
+    });
+  });
+
+  
+  ['bmi', 'cal', 'water'].forEach(p => {
+    const sel = $('#' + p + 'Gender');
+    sel.classList.add('gender-select');
+    sel.setAttribute('tabindex', '-1');
+    const seg = document.createElement('div');
+    seg.className = 'seg gender'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Gender');
+    const ICON = { male: '♂ Male', female: '♀ Female', other: 'Prefer not to say' };
+    seg.innerHTML = Array.from(sel.options).filter(o => o.value).map(o => [o.value, ICON[o.value] || o.text])
+      .map(g => '<button type="button" data-v="' + g[0] + '" aria-pressed="false">' + g[1] + '</button>').join('');
+    sel.insertAdjacentElement('afterend', seg);
+    const sync = () => seg.querySelectorAll('button').forEach(b => {
+      const on = b.dataset.v === sel.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    seg.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      sel.value = b.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); sync();
+    });
+    sel.addEventListener('change', sync);
+    sync();
+  });
+
+  function applyTheme(t){
+    state.theme = t;
+    document.documentElement.setAttribute('data-theme', t);
+    store.set('core.theme', t);
+    syncToolbars();
+  }
+
+  /* ---------------- weight & height ---------------- */
+  function weightHTML(p){
+    const u = state.unit;
+    if (u === 'us') return '<label for="' + p + 'W1">Weight (lb)</label><input type="text" inputmode="decimal" id="' + p + 'W1" placeholder="e.g. 148" autocomplete="off">';
+    if (u === 'uk') return '<label for="' + p + 'W1">Weight (stone and pounds)</label><div class="pair"><input type="text" inputmode="numeric" id="' + p + 'W1" placeholder="stone" autocomplete="off"><input type="text" inputmode="decimal" id="' + p + 'W2" placeholder="pounds" autocomplete="off"></div>';
+    return '<label for="' + p + 'W1">Weight (kg)</label><input type="text" inputmode="decimal" id="' + p + 'W1" placeholder="e.g. 67" autocomplete="off">';
+  }
+  function heightHTML(p){
+    if (state.unit === 'metric') return '<label for="' + p + 'H1">Height (cm)</label><input type="text" inputmode="decimal" id="' + p + 'H1" placeholder="e.g. 175" autocomplete="off">';
+    return '<label for="' + p + 'H1">Height (feet and inches)</label><div class="pair"><input type="text" inputmode="numeric" id="' + p + 'H1" placeholder="feet" autocomplete="off"><input type="text" inputmode="decimal" id="' + p + 'H2" placeholder="inches" autocomplete="off"></div>';
+  }
+  function renderFields(p, kg, cm){
+    $('#' + p + 'WeightBox').innerHTML = weightHTML(p);
+    if (kg != null){
+      if (state.unit === 'metric') $('#' + p + 'W1').value = Core.trim1(kg);
+      else if (state.unit === 'us') $('#' + p + 'W1').value = Core.trim1(kg / Core.LB);
+      else { const s = Core.splitLb(kg); $('#' + p + 'W1').value = s.st; $('#' + p + 'W2').value = Core.trim1(s.lb); }
+    }
+    if (p !== 'water'){
+      $('#' + p + 'HeightBox').innerHTML = heightHTML(p);
+      if (cm != null){
+        if (state.unit === 'metric') $('#' + p + 'H1').value = Core.trim1(cm);
+        else { const s = Core.splitIn(cm); $('#' + p + 'H1').value = s.ft; $('#' + p + 'H2').value = Core.trim1(s.inch); }
+      }
+    }
+  }
+  // for the system to read the input by user
+  function rawWeight(p){
+    const u = state.unit, v = id => ($('#' + id) ? $('#' + id).value : '');
+    if (u === 'metric'){ const x = Core.parseDecimal(v(p + 'W1')); return isNaN(x) ? null : x; }
+    if (u === 'us'){ const x = Core.parseDecimal(v(p + 'W1')); return isNaN(x) ? null : x * Core.LB; }
+    const st = Core.parseInteger(v(p + 'W1')); if (isNaN(st)) return null;
+    const lbRaw = v(p + 'W2').trim(), lb = lbRaw === '' ? 0 : Core.parseDecimal(lbRaw); if (isNaN(lb)) return null;
+    return (st * 14 + lb) * Core.LB;
+  }
+  function rawHeight(p){
+    const u = state.unit, v = id => ($('#' + id) ? $('#' + id).value : '');
+    if (u === 'metric'){ const x = Core.parseDecimal(v(p + 'H1')); return isNaN(x) ? null : x; }
+    const ft = Core.parseInteger(v(p + 'H1')); if (isNaN(ft)) return null;
+    const inRaw = v(p + 'H2').trim(), inch = inRaw === '' ? 0 : Core.parseDecimal(inRaw); if (isNaN(inch)) return null;
+    return (ft * 12 + inch) * Core.IN;
+  }
+  function setUnit(u){
+    if (u === state.unit) return;
+    const keep = {};
+    ['bmi', 'cal', 'water'].forEach(p => { keep[p] = { kg: rawWeight(p), cm: p === 'water' ? null : rawHeight(p) }; });
+    state.unit = u; store.set('core.unit', u);
+    ['bmi', 'cal', 'water'].forEach(p => renderFields(p, keep[p].kg, keep[p].cm));
+    syncToolbars();
+    ['bmi', 'water'].forEach(p => { if (model[p] && !$('#' + p + 'Result').classList.contains('hidden')) RENDER[p](); });
+    ['bmi', 'cal', 'water'].forEach(p => setErr(p, ''));
+  }
+
+  /* ---------------- validation ---------------- */
+  function setErr(p, msg){ const e = $('#' + p + 'Err'); e.textContent = msg; e.classList.toggle('show', !!msg); }
+
+  function readWeight(p, minKg){
+    const u = state.unit, v = id => $('#' + id).value;
+    let kg;
+    if (u === 'metric'){
+      const x = Core.parseDecimal(v(p + 'W1')); if (isNaN(x)) return { err: 'Enter your weight in kilograms (numbers only).' }; kg = x;
+    } else if (u === 'us'){
+      const x = Core.parseDecimal(v(p + 'W1')); if (isNaN(x)) return { err: 'Enter your weight in pounds (numbers only).' }; kg = x * Core.LB;
+    } else {
+      const st = Core.parseInteger(v(p + 'W1'));
+      if (isNaN(st)) return { err: 'Enter the stone as a whole number (use 0 if you only know your weight in pounds).' };
+      const lbRaw = v(p + 'W2').trim(), lb = lbRaw === '' ? 0 : Core.parseDecimal(lbRaw);
+      if (isNaN(lb)) return { err: 'Enter the pounds as a number.' };
+      if (st > 0 && lb >= 14) return { err: 'Pounds must be less than 14 when stone is entered (14 lb = 1 stone).' };
+      kg = (st * 14 + lb) * Core.LB;
+    }
+    if (kg < minKg || kg > 300) return { err: 'Enter a weight between ' + Core.fmtWeight(minKg, u) + ' and ' + Core.fmtWeight(300, u) + '.' };
+    return { kg: kg };
+  }
+  function readHeight(p, minCm){
+    const u = state.unit, v = id => $('#' + id).value;
+    let cm;
+    if (u === 'metric'){
+      const x = Core.parseDecimal(v(p + 'H1')); if (isNaN(x)) return { err: 'Enter your height in centimeters (numbers only).' }; cm = x;
+    } else {
+      const ft = Core.parseInteger(v(p + 'H1')); if (isNaN(ft)) return { err: 'Enter the feet as a whole number.' };
+      const inRaw = v(p + 'H2').trim(), inch = inRaw === '' ? 0 : Core.parseDecimal(inRaw);
+      if (isNaN(inch)) return { err: 'Enter the inches as a number.' };
+      if (inch >= 12) return { err: 'Inches must be less than 12 (12 in = 1 ft).' };
+      cm = (ft * 12 + inch) * Core.IN;
+    }
+    if (cm < minCm || cm > 250) return { err: 'Enter a height between ' + Core.fmtHeight(minCm, u) + ' and ' + Core.fmtHeight(250, u) + '.' };
+    return { cm: cm };
+  }
+  function readInputs(p, needHeight){
+    const fail = msg => { setErr(p, msg); $('#' + p + 'Result').classList.add('hidden'); model[p] = null; return null; };
+    setErr(p, '');
+    const sex = $('#' + p + 'Gender').value;
+    if (sex === '') return fail('Please select a gender.');
+    const age = Core.parseInteger($('#' + p + 'Age').value);
+    if (isNaN(age)) return fail('Enter your age as a whole number.');
+    if (age < 6) return fail('CORE is currently available for ages 6 and above.');
+    if (age > 110) return fail('Enter an age between 6 and 110.');
+    const youth = age < 18;
+    const w = readWeight(p, youth ? 10 : 20); if (w.err) return fail(w.err);
+    let cm = null;
+    if (needHeight){
+      const h = readHeight(p, youth ? 90 : 100); if (h.err) return fail(h.err);
+      cm = h.cm;
+      const b = Core.bmi(w.kg, cm);
+      if (b < (youth ? 9 : 10) || b > (youth ? 60 : 80)) return fail('These values look unusual. CORE read your weight as ' + w.kg.toFixed(1) + ' kg and your height as ' + Math.round(cm) + ' cm, which gives a BMI of ' + b.toFixed(1) + '. Check that the numbers match the unit shown at the top (Metric, US or UK), and that weight and height are not swapped.');
+    }
+    const rhr = Core.parseInteger($('#' + p + 'HR').value);
+    if (isNaN(rhr) || rhr < 30 || rhr > 200) return fail('Enter your resting heart rate between 30 and 200 bpm (whole number).');
+    if (rhr >= Core.maxHR(age) - 10) return fail('That resting heart rate looks too high for your age. Rest for 5 minutes and measure again.');
+    let months = null;
+    if (p === 'bmi' && age < 18){
+      const mRaw = $('#bmiMonths').value.trim();
+      if (mRaw !== ''){
+        months = Core.parseInteger(mRaw);
+        if (isNaN(months) || months > 11) return fail('Enter the extra months as a whole number from 0 to 11, or leave it empty.');
+      }
+    }
+    return { sex: sex, age: age, bracket: Core.bracket(age), kg: w.kg, cm: cm, rhr: rhr, months: months };
+  }
+
+  
+  const li = arr => '<ul class="list">' + arr.map(x => '<li>' + x + '</li>').join('') + '</ul>';
+
+  const WHO_EX = {
+    teen: 'WHO recommends children and adolescents (5–17) do an average of at least <b>60 minutes a day</b> of moderate-to-vigorous, mostly aerobic activity across the week, and include <b>vigorous aerobic</b> activities and <b>muscle- and bone-strengthening</b> activities on <b>at least 3 days a week</b>. Limit time spent sitting, especially recreational screen time.',
+    adult: 'WHO recommends adults (18–64) do <b>150–300 minutes a week</b> of moderate aerobic activity, or <b>75–150 minutes</b> of vigorous activity, or an equivalent mix, plus <b>muscle-strengthening on 2 or more days</b> a week working all major muscle groups. Going beyond 300 minutes (moderate) gives extra benefits. Some activity is better than none, and sitting less matters too.',
+    senior: 'WHO recommends older adults (65+) follow the adult targets (<b>150–300 minutes</b> of moderate activity a week, or 75–150 vigorous, plus muscle-strengthening on 2 or more days) and also do <b>varied multicomponent activity that emphasizes functional balance and strength training, at moderate or greater intensity, on 3 or more days a week</b>, to improve functional capacity and prevent falls. If you cannot reach these amounts because of health conditions, be as active as your abilities allow.'
+  };
+  WHO_EX.child = WHO_EX.teen; 
+  const INTENSITY = [
+    '<b>Moderate effort:</b> breathing faster but you can still talk, not sing (about 5–6 out of 10). Examples: brisk walking, easy cycling, water aerobics, doubles tennis.',
+    '<b>Vigorous effort:</b> you can say only a few words before pausing (about 7–8 out of 10). Examples: running, fast cycling, swimming laps, singles sports.',
+    '<b>Muscle-strengthening:</b> work the legs, hips, back, chest, abdomen, shoulders and arms using body weight, bands or weights. A common starting point is 1–3 sets of 8–12 repetitions per exercise (general fitness practice).',
+    '<b>Every session:</b> warm up 5 minutes, cool down and stretch 5 minutes, and drink water.'
+  ];
+  const EX = {
+    child: [
+      '<b>Mon</b> 60 min of active play: running games, tag, cycling, skipping (moderate to vigorous)',
+      '<b>Tue</b> 60 min: 20 min muscle and bone play (jumping, hopping, climbing, playground, bodyweight games) + 40 min sport or play',
+      '<b>Wed</b> 60 min: brisk walk, scooter, cycling or swimming (moderate)',
+      '<b>Thu</b> 60 min of vigorous play: running games, football, basketball, fast cycling',
+      '<b>Fri</b> 60 min: 20 min climbing, jumping or skipping + 40 min dance or play',
+      '<b>Sat</b> 60+ min: family walk or hike, sport or swimming (include some vigorous effort)',
+      '<b>Sun</b> 60 min: easy outdoor play, a walk or a bike ride',
+      '<b>Weekly check:</b> 420+ min total (60 per day); vigorous aerobic on 3+ days (Mon, Thu, Sat); muscle and bone strengthening on 3+ days (Tue, Fri, Sat).',
+      '<b>Screens and sitting:</b> keep recreational screen time low and break up long sitting every 30\u201360 min. Make it fun and active together as a family.'
+    ],
+    teen: [
+      '<b>Mon</b> 60 min: sport or running games, or cycling (moderate to vigorous)',
+      '<b>Tue</b> 60 min: 20 min muscle and bone strengthening (jumping, squats, lunges, push-ups, planks) + 40 min active play or sport',
+      '<b>Wed</b> 60 min: brisk walk, cycling or swimming (moderate)',
+      '<b>Thu</b> 60 min: vigorous aerobic, such as running intervals, basketball, football or fast cycling',
+      '<b>Fri</b> 60 min: 20 min strengthening (climbing, skipping, bodyweight circuit) + 40 min sport or dance',
+      '<b>Sat</b> 60+ min: hike, sport or dance with friends or family (include some vigorous effort)',
+      '<b>Sun</b> 60 min: easy activity such as walking, yoga or recreational sport',
+      '<b>Weekly check:</b> 420+ min total (60 per day); vigorous aerobic on 3+ days (Mon, Thu, Sat); muscle and bone strengthening on 3+ days (Tue, Fri, Sat).',
+      '<b>Screens and sleep:</b> keep recreational screen time low and break up long sitting every 30–60 min. Learn strength exercises with correct technique before adding heavy weights.'
+    ],
+    adult: {
+      under: [
+        '<b>Mon</b> Full-body strength 30–40 min (squats, push-ups or wall push-ups, band or dumbbell rows, glute bridges, planks)',
+        '<b>Tue</b> Moderate walk or easy cycle 30 min',
+        '<b>Wed</b> Full-body strength 30–40 min',
+        '<b>Thu</b> Moderate walk 30 min',
+        '<b>Fri</b> Full-body strength 30–40 min',
+        '<b>Sat</b> Moderate cycling or swimming 40 min',
+        '<b>Sun</b> Rest and gentle stretching',
+        '<b>Weekly check:</b> about 100 min moderate aerobic + 3 strength days. Build toward the WHO minimum of 150 min by adding 10 minutes to the walks over a few weeks. Keep cardio moderate so you do not burn the calories you need to gain weight.'
+      ],
+      normal: [
+        '<b>Mon</b> Brisk walk or jog 40 min (moderate)',
+        '<b>Tue</b> Full-body strength 30–40 min',
+        '<b>Wed</b> Cycling or swimming 40 min (moderate)',
+        '<b>Thu</b> Full-body strength 30–40 min',
+        '<b>Fri</b> Sport, dance or cardio class 40 min (moderate to vigorous)',
+        '<b>Sat</b> Hike, long walk or play 60 min (moderate)',
+        '<b>Sun</b> Rest, stretching or yoga 20 min',
+        '<b>Weekly check:</b> about 180 min moderate aerobic (target 150–300) + 2 strength days (target 2 or more).'
+      ],
+      over: [
+        '<b>Mon</b> Brisk walk 40 min (moderate)',
+        '<b>Tue</b> Full-body strength 30–40 min',
+        '<b>Wed</b> Cycling or swimming 40 min (moderate)',
+        '<b>Thu</b> Full-body strength 30–40 min',
+        '<b>Fri</b> Brisk walk with 4 × 2 minutes of faster walking or jogging, 40 min',
+        '<b>Sat</b> Longer easy-to-moderate walk or cycle 60 min',
+        '<b>Sun</b> Rest and stretching',
+        '<b>Weekly check:</b> about 180 min moderate aerobic + 2 strength days. Aim toward the upper end (up to 300 min) over time for extra benefit, increasing by about 10% a week.'
+      ],
+      obese: [
+        '<b>Mon</b> Easy walk 15–20 min',
+        '<b>Tue</b> Light strength 20 min (chair squats, wall or incline push-ups, band rows, glute bridges)',
+        '<b>Wed</b> Walk, pool exercise or stationary bike 20–30 min',
+        '<b>Thu</b> Rest and gentle stretching',
+        '<b>Fri</b> Light strength 20 min',
+        '<b>Sat</b> Walk 30 min',
+        '<b>Sun</b> Rest',
+        '<b>Progress:</b> add about 5 minutes a week as it feels comfortable, working toward the WHO target of 150+ min a week. Some activity is better than none. Low-impact options (pool, bike) are easier on the joints. Check with a doctor before starting.'
+      ]
+    },
+    senior: [
+      '<b>Mon</b> Aerobic: steady walk 30 min (moderate)',
+      '<b>Tue</b> Multicomponent session 30–40 min: strength (sit-to-stand from a chair, wall push-ups, band rows, calf raises) + balance (single-leg stand near a counter, heel-to-toe walk)',
+      '<b>Wed</b> Aerobic: 30 min of walking, stationary bike or water aerobics',
+      '<b>Thu</b> Multicomponent strength and balance session 30–40 min',
+      '<b>Fri</b> Aerobic: 30 min of walking or cycling',
+      '<b>Sat</b> Multicomponent: tai chi, dance or a balance-and-strength class 30–40 min',
+      '<b>Sun</b> Leisure walk 60 min at an easy-to-moderate pace, then gentle stretching',
+      '<b>Weekly check:</b> aerobic 150 min (30 + 30 + 30 + 60); multicomponent strength and balance on 3 days (Tue, Thu, Sat).',
+      '<b>Start low, go slow:</b> begin with what you can do comfortably and add a few minutes a week. Do balance work next to a sturdy support, wear supportive shoes, and stop if you feel pain, dizziness or chest discomfort.'
+    ]
+  };
+  const BALANCE = [
+    '<b>Single-leg stand:</b> hold a counter, lift one foot for 10–30 seconds, then switch.',
+    '<b>Heel-to-toe walk:</b> walk in a straight line placing one heel directly in front of the other toes.',
+    '<b>Sit-to-stand:</b> rise from a chair without using your hands, 8–12 times.',
+    '<b>Side steps and step-ups:</b> practice shifting weight safely on a low step.'
+  ];
+
+  const WHO_DIET = [
+    '<b>Fruit and vegetables:</b> at least 400 g a day (about 5 portions of roughly 80 g) for everyone over 10. Potatoes, sweet potatoes, cassava and other starchy roots do not count.',
+    '<b>Whole foods:</b> choose legumes, nuts and whole grains (oats, brown rice, whole wheat, maize, millet) over refined foods.',
+    '<b>Free sugars:</b> less than 10% of total energy; below 5% gives extra benefit. Free sugars include table sugar, honey, syrups and the sugar in juices and soft drinks.',
+    '<b>Fats:</b> total fat 15–30% of energy, saturated fat under 10%, trans fat under 1%. Prefer unsaturated fats (fish, avocado, nuts, olive, sunflower or canola oil) and avoid industrially produced trans fats in fried, baked and processed foods.',
+    '<b>Salt:</b> less than 5 g a day (about 1 teaspoon; sodium under 2 g). Go easy on soy sauce, fish sauce, stock cubes, instant noodles and salty snacks. Use iodized salt.',
+    '<b>Potassium:</b> aim for at least 3.5 g (3,510 mg) a day from fruit, vegetables and beans, which helps lower blood pressure.'
+  ];
+  const DIET_CAT = {
+    under: ['Aim for a small calorie surplus of about 300–500 kcal above your maintenance (see Calorie Measure).', 'Eat 3 meals plus 2–3 snacks so you reach your calories without feeling stuffed.', 'Include protein at every meal (eggs, fish, chicken, beans, dairy).', 'Add healthy energy-dense foods: nuts, nut butter, avocado, olive oil, whole grains.', 'If your weight loss was unintentional, check in with a doctor.'],
+    normal: ['Eat at maintenance calories to keep your weight steady.', 'Fill half the plate with vegetables and fruit, a quarter with lean protein, a quarter with whole grains.', 'Choose water instead of sugary drinks.', 'Eat regular meals; avoid long gaps that lead to overeating.'],
+    over: ['Aim for a moderate deficit of about 300–500 kcal below maintenance (see Calorie Measure).', 'Prioritise protein and fibre to stay full: lean meat, fish, eggs, legumes, vegetables.', 'Control portions and cut sugary drinks, sweets and fried food first.', 'Aim to lose about 0.25–0.5 kg (0.5–1 lb) per week, a sustainable pace.', 'Plan meals ahead so snacks are planned, not impulsive.'],
+    obese: ['Aim for a modest deficit of about 500 kcal below maintenance.', 'A realistic first goal is losing 5–10% of your body weight over about 6 months.', 'Build meals around vegetables, lean protein and whole grains; avoid sugary drinks.', 'Eat slowly and stop when comfortably full.', 'Talk to a doctor or registered dietitian for a plan that fits your health.']
+  };
+  const DIET_TEEN = [
+    'Teens are still growing, so focus on healthy habits and balanced meals, not on dieting or cutting calories.',
+    'Do not skip breakfast; eat 3 meals and 1–2 snacks a day.',
+    'Include calcium-rich foods (milk, yogurt, cheese or fortified alternatives, small fish with bones) for bone growth.',
+    'Include iron-rich foods (meat, fish, eggs, beans, leafy greens), especially for girls after periods begin.',
+    'Choose water or milk instead of sugary drinks, energy drinks and soda.',
+    'If you are worried about your weight or your growth, talk to a doctor or school nurse. They can plot your BMI on a growth chart.'
+  ];
+  const DIET_SENIOR = [
+    '<b>Protein:</b> older adults are commonly advised about 1.0–1.2 g per kg of body weight a day (PROT-AGE expert group), spread across meals, to protect muscle. Good sources: fish, eggs, poultry, dairy, tofu, beans.',
+    '<b>Bones:</b> include calcium (dairy or fortified alternatives, small fish, leafy greens) and vitamin D (sunlight, oily fish, fortified foods); ask your doctor about supplements.',
+    '<b>Vitamin B12:</b> absorption falls with age. Eat fortified foods, eggs, dairy or fish and ask your doctor whether a supplement is needed.',
+    '<b>Fibre and fluids:</b> whole grains, vegetables and fruit help digestion; drink regularly even if you do not feel thirsty.',
+    '<b>Low appetite:</b> choose smaller, more frequent meals and nutrient-dense foods. Avoid unintentional weight loss, and mention it to your doctor.',
+    '<b>Weight loss:</b> in older adults, losing weight on purpose can also cost muscle and bone, so do it only with medical supervision.',
+    'These senior tips are general nutrition guidance, not WHO targets; the WHO points above also apply.'
+  ];
+
+  const DIET_CHILD = [
+    'Children are growing fast, so focus on regular balanced meals and healthy habits, not on dieting or cutting calories.',
+    'Offer 3 meals and 2 healthy snacks a day, and do not skip breakfast.',
+    'Include calcium-rich foods (milk, yogurt, cheese or fortified alternatives) for growing bones.',
+    'Include iron-rich foods (meat, fish, eggs, beans, leafy greens) and a variety of colourful vegetables and fruit.',
+    'Choose water or milk instead of sugary drinks, soda and sweetened juice; keep sweets as occasional treats.',
+    'Eat together as a family, let children stop when full, and avoid using food as a reward.'
+  ];
+  const YOUTH_NOTE = {
+    under: 'BMI is below the 5th percentile for this age and sex. A doctor can check growth; meanwhile offer regular balanced meals with enough energy and do not restrict food.',
+    healthy: 'BMI is in the healthy range for this age and sex. Keep up regular meals, active play and enough sleep.',
+    over: 'BMI is in the overweight range (85th to below the 95th percentile). Focus on family habits (more movement, fewer sugary drinks, regular meals), not on dieting.',
+    obese: 'BMI is at or above the 95th percentile. Talk to a doctor or dietitian; the usual goal is to slow weight gain while height catches up, not to lose weight quickly.'
+  };
+  const youthFocus = (bracket, key) => (YOUTH_NOTE[key] ? [YOUTH_NOTE[key]] : []).concat(bracket === 'child' ? DIET_CHILD : DIET_TEEN);
+  const focusLabel = b => ({ child: 'Child focus', teen: 'Teen focus', senior: 'Senior focus' }[b] || 'Your focus');
+  function whoDiet(bracket, age){
+    if (!Core.isYouth(bracket)) return WHO_DIET;
+    const fv = age < 10 ? 350 : 400;
+    return [
+      '<b>Fruit and vegetables:</b> at least ' + fv + ' g a day (WHO: 350 g for ages 6\u20139 and 400 g from age 10), not counting starchy roots such as potatoes or cassava.',
+      WHO_DIET[1], WHO_DIET[2],
+      '<b>Fats:</b> choose unsaturated fats (fish, avocado, nuts, olive, sunflower or canola oil), keep saturated fat low (under 10% of energy is the WHO limit) and avoid trans fats. Children need enough fat for growth, so do not restrict it strictly.',
+      '<b>Salt:</b> less than adults. WHO scales the 5 g adult limit down for children according to their energy needs, so go easy on instant noodles, chips, sauces and processed meats. Use iodized salt.',
+      '<b>Potassium:</b> the target is lower than the adult 3.5 g and scaled to energy needs; fruit, vegetables and beans are the best sources.'
+    ];
+  }
+
+  function glossary(bracket){
+    let h = '<dt>BMI (body mass index)</dt><dd>Weight in kg divided by height in metres squared. A screening number, not a diagnosis; it does not measure body fat or muscle.</dd>' +
+      '<dt>BMR and calories per day</dt><dd>BMR is the energy your body uses at complete rest. Multiplied by an activity factor it gives your estimated daily calorie need to maintain weight.</dd>' +
+      '<dt>Resting heart rate</dt><dd>Beats per minute while seated and calm. Usually 60–100 bpm in adults; lower in very fit people.</dd>' +
+      '<dt>Maximum heart rate and zones</dt><dd>The highest rate your heart can reach, estimated as 208 − 0.7 × age. Training zones are portions of it that show how hard you are working.</dd>' +
+      '<dt>Free sugars</dt><dd>Sugars added to foods and drinks, plus sugars in honey, syrups, fruit juices and concentrates.</dd>';
+    if (Core.isYouth(bracket)) h += '<dt>BMI-for-age percentile</dt><dd>Compares a child or teen\u2019s BMI with others of the same age and sex on the CDC growth charts. The 50th percentile is average; below the 5th is underweight; the 85th to below the 95th is overweight; the 95th or higher is obesity.</dd>';
+    if (bracket === 'senior'){
+      h += '<dt>Older adult</dt><dd>WHO’s physical activity guidelines use 65 years and above.</dd>' +
+        '<dt>Sedentary behaviour</dt><dd>Waking time spent sitting, reclining or lying at a very low energy level (1.5 METs or less), such as watching TV or desk work.</dd>' +
+        '<dt>MET</dt><dd>A measure of effort. 1 MET is the energy you use sitting quietly; walking briskly is about 3–4 METs.</dd>' +
+        '<dt>Moderate and vigorous intensity</dt><dd>Moderate is about 3–5.9 METs; on a 0–10 effort scale it feels like 5–6 and you can talk but not sing. Vigorous is 6 METs or more (7–8 out of 10); you can say only a few words at a time.</dd>' +
+        '<dt>Aerobic activity</dt><dd>Rhythmic, continuous movement using large muscles, such as walking, cycling, swimming or dancing, that raises your heart rate.</dd>' +
+        '<dt>Muscle-strengthening activity</dt><dd>Exercise that makes muscles work harder than usual, such as lifting, resistance bands, climbing stairs or sit-to-stand from a chair.</dd>' +
+        '<dt>Multicomponent physical activity</dt><dd>A mix of aerobic, strength and balance activities in one routine, such as tai chi, dance or a structured balance-and-strength class.</dd>' +
+        '<dt>Functional balance training</dt><dd>Exercises that train you to stay steady during everyday movements (standing on one leg, heel-to-toe walking, stepping, rising from a chair). Together with strength training it reduces falls.</dd>' +
+        '<dt>Sarcopenia</dt><dd>The gradual loss of muscle mass and strength with age. Strength training and enough protein help slow it.</dd>' +
+        '<dt>Heart-rate reserve (Karvonen)</dt><dd>Max heart rate minus resting heart rate. Zones are set as a percentage of this reserve added back to your resting rate.</dd>' +
+        '<dt>BMI in older adults</dt><dd>BMI is less reliable after 65 because height shrinks and muscle declines while fat stays, so a “normal” BMI can hide low muscle. Waist size and strength tests give a fuller picture.</dd>' +
+        '<dt>Hydration</dt><dd>The sense of thirst weakens with age, so scheduled drinking matters.</dd>';
+    }
+    return '<details class="gloss"><summary>Key terms' + (bracket === 'senior' ? ' (with senior definitions)' : '') + '</summary><dl>' + h + '</dl></details>';
+  }
+
+  const HR_ACT = {
+    child: 'at least an average of 60 minutes a day of moderate-to-vigorous activity (mostly aerobic), with vigorous aerobic and muscle- and bone-strengthening activity on at least 3 days a week.',
+    teen: 'at least an average of 60 minutes a day of moderate-to-vigorous activity (mostly aerobic), with vigorous aerobic and muscle- and bone-strengthening activity on at least 3 days a week.',
+    adult: 'at least 150–300 minutes of moderate (or 75–150 minutes of vigorous) aerobic activity a week, plus muscle-strengthening activity on 2 or more days.',
+    senior: 'at least 150–300 minutes of moderate (or 75–150 minutes of vigorous) aerobic activity a week, plus muscle-strengthening on 2 or more days and varied multicomponent activity with balance and strength training on 3 or more days.'
+  };
+  function hrPlan(m, st){
+    const youth = Core.isYouth(m.bracket), fv = m.age < 10 && youth ? 350 : 400;
+    const act = '<b>Stay active (WHO):</b> ' + HR_ACT[m.bracket];
+    const sit = '<b>Sit less (WHO):</b> break up long periods of sitting with a few minutes of movement every 30–60 minutes.';
+    const eat = '<b>Eat well (WHO):</b> at least ' + fv + ' g of fruit and vegetables a day, free sugars under 10% of energy, saturated fat under 10% and salt under 5 g a day (less for children).';
+    const avoid = youth ? '<b>Avoid tobacco, vaping and alcohol (WHO).</b>' : '<b>No tobacco, and limit alcohol (WHO):</b> no level of alcohol is completely safe for health.';
+    const check = '<b>Re-check weekly:</b> measure your resting rate at the same time of day, seated for 5 minutes and before caffeine. A steady reading matters more than a single number.';
+    const water = '<b>Drink enough water:</b> being short of fluid can raise your heart rate (see the Water Intake Measure).';
+    let head = [], items;
+    if (st.key === 'normal'){
+      items = [act, sit, eat, avoid, check];
+    } else if (st.key === 'elevated'){
+      head = ['Rest for 5 minutes, sit upright and measure again. Check your pulse for a full minute.',
+              'Cut caffeine, energy drinks and nicotine; stress, fever, poor sleep or dehydration can also raise it.',
+              'If it stays above 100 bpm at rest over several days, see a doctor.'];
+      items = ['<b>Activity for now:</b> light to moderate only, such as easy walking, building up slowly. WHO says some activity is better than none. Skip hard efforts until your resting rate is back in the 60–100 range or a doctor has checked you. Then aim for ' + HR_ACT[m.bracket], water, sit, eat, avoid, check];
+    } else if (st.key === 'high'){
+      head = ['Sit and rest for 10 minutes, then measure again for a full minute.',
+              'If it is still 136 bpm or more, see a doctor soon.',
+              'Call emergency services now if you also have chest pain, trouble breathing, fainting, confusion or severe dizziness.',
+              'Avoid caffeine, nicotine, alcohol and energy drinks, and drink water.'];
+      items = ['<b>Activity:</b> pause exercise until a doctor has checked you. Once cleared, follow the WHO guideline: ' + HR_ACT[m.bracket], eat, avoid, check];
+    } else if (st.key === 'low'){
+      head = ['A reading of 40–59 bpm is common if you exercise regularly and feel well.',
+              'See a doctor if you are not athletic and feel dizzy, faint, short of breath or unusually tired, or if you take heart medicine (some, such as beta-blockers, slow the heart).'];
+      items = [act, '<b>Stand up slowly</b> from lying or sitting to avoid light-headedness.', sit, eat, avoid, check];
+    } else {
+      head = ['Count your pulse for a full 60 seconds, or use a heart-rate monitor, because a missed beat makes the count look low.',
+              'If the reading is accurate, see a doctor soon.',
+              'Call emergency services now if you also feel faint, confused or have chest pain.'];
+      items = ['<b>Activity:</b> avoid hard exercise until a doctor has checked you. Once cleared, follow the WHO guideline: ' + HR_ACT[m.bracket], eat, avoid, check];
+    }
+    return '<h4>' + (st.key === 'normal' ? 'Maintenance plan' : 'What to do now') + ' (based on WHO guidance)</h4>' +
+      (head.length ? '<div class="alertbox" style="--c:' + st.color + '">' + li(head) + '</div><h4>Maintenance plan while you recover</h4>' : '') +
+      li(items) +
+      '<p class="small">This plan uses WHO guidance on physical activity, diet, tobacco and alcohol. WHO has no separate heart-rate guideline, and CORE cannot diagnose. Have any resting reading that stays outside 60–100 bpm checked by a doctor.</p>';
+  }
+
+  function hrCard(m){
+    const hr = Core.heartRate(m.bracket, m.age, m.rhr), st = Core.restingStatus(m.rhr);
+    const z = a => a[0] + ' – ' + a[1] + ' bpm';
+    let note = hr.method === 'max'
+      ? 'Zones are percentages of your estimated maximum (208 − 0.7 × age).'
+      : 'Zones use the Karvonen method (heart-rate reserve) with your resting heart rate; maximum is estimated as 208 − 0.7 × age (Tanaka).';
+    let extra = '';
+    if (m.bracket === 'senior') extra = '<p class="small">At 65+, start in the light-to-moderate zone and build up gradually. Ask your doctor before hard efforts, especially with heart disease or high blood pressure, or if you take heart medicine.</p>';
+    if (Core.isYouth(m.bracket)) extra = '<p class="small">Children and teens vary a lot; use the talk test (moderate: talk but not sing; vigorous: only a few words) alongside these zones. Typical resting rates are about 70–100 bpm at ages 6–15, and the colours here use the general 60–100 range.</p>';
+    const scale = [['r', '&lt;40'], ['y', '40–59'], ['g', '60–100'], ['y', '101–135'], ['r', '136+']]
+      .map((x, i) => '<span class="' + x[0] + (i === st.idx ? ' now' : '') + '">' + x[1] + '</span>').join('');
+    return '<div class="sub"><h3>Heart Rate Profile <span class="chip solid" style="background:' + st.color + '">' + st.label + '</span></h3>' +
+      '<div class="hr-over" style="--c:' + st.color + '"><span class="num">' + hr.rhr + '</span><span class="sl">/</span><span class="rg">' + st.range + '</span>' +
+      '<small>your resting heart rate over the usual range, in bpm</small></div>' +
+      '<div class="hr-scale" aria-hidden="true">' + scale + '</div>' +
+      '<div class="trio"><div><b>' + hr.rhr + '</b><span>Resting (bpm)</span></div><div><b>' + hr.max + '</b><span>Est. max (bpm)</span></div><div><b>' + hr.hrr + '</b><span>Reserve (bpm)</span></div></div>' +
+      '<p>' + st.text + '</p>' + hrPlan(m, st) + '<h4>Your target zones</h4>' +
+      li(['<b>Light / warm-up:</b> ' + z(hr.light), '<b>Moderate (most cardio):</b> ' + z(hr.moderate), '<b>Vigorous (hard efforts):</b> ' + z(hr.vigorous)]) +
+      '<p class="small">' + note + ' Real maximum heart rate varies by about 10 bpm between people. Stop and seek medical help if you feel chest pain, dizziness or severe breathlessness.</p>' + extra + '</div>';
+  }
+
+  function exerciseHTML(bracket, key){
+    let items = bracket === 'adult' ? EX.adult[key] : EX[bracket];
+    if (Core.isYouth(bracket) && (key === 'over' || key === 'obese')) items = items.concat(['<b>Getting started:</b> begin with activity that is enjoyable and comfortable, and add 5\u201310 minutes at a time toward 60 minutes a day. Make it a family activity.']);
+    return '<h4>WHO guideline</h4><p class="small" style="margin-top:0">' + WHO_EX[bracket] + '</p>' +
+      '<h4>Sample weekly routine</h4>' + li(items) +
+      (bracket === 'senior' ? '<h4>Balance and strength ideas</h4>' + li(BALANCE) : '') +
+      '<h4>How hard should it feel?</h4>' + li(INTENSITY);
+  }
+  function dietHTML(bracket, key, age){
+    const focus = Core.isYouth(bracket) ? youthFocus(bracket, key) : bracket === 'senior' ? DIET_SENIOR : DIET_CAT[key];
+    return '<h4>WHO healthy diet targets</h4>' + li(whoDiet(bracket, age)) +
+      '<h4>' + focusLabel(bracket) + '</h4>' + li(focus);
+  }
+
+  /* ---------------- BMI ---------------- */
+  function renderBMI(){
+    const m = model.bmi, u = state.unit, raw = Core.bmi(m.kg, m.cm), bmi = Core.round1(raw);
+    let h = '<h3 style="margin-top:0">Your BMI Results</h3><span class="chip">' + Core.LABELS[m.bracket] + '</span>' +
+      '<p>Age: ' + m.age + ' &middot; Gender: ' + (m.sex === 'other' ? 'Not specified' : m.sex.charAt(0).toUpperCase() + m.sex.slice(1)) + '</p>' +
+      '<div class="big">' + bmi.toFixed(1) + '</div><p style="margin:0">Your BMI</p>';
+    let key = 'normal';
+    if (Core.isYouth(m.bracket)){
+      const ageText = m.age + ' years' + (m.months == null ? ' (6 months assumed; add the extra months for a more precise result)' : ' ' + m.months + ' month' + (m.months === 1 ? '' : 's'));
+      if (m.sex === 'other'){
+        h += '<div class="sub"><p>For children and teens, BMI is compared with others of the same age and sex (BMI-for-age percentile), so the percentile needs a gender. Choose Male or Female above to see it.</p></div>';
+      } else {
+        const exact = m.months == null ? m.age * 12 + 6 : m.age * 12 + m.months + 0.5;
+        const tb = Core.youthBmi(m.sex, exact, m.kg, m.cm);
+        key = tb.cat.key;
+        const pctText = (tb.pct < 1 || tb.pct > 99) ? Core.round1(tb.pct) + 'th' : Core.ordinal(tb.pct);
+        h += '<p><span class="status" style="background:' + tb.cat.color + '">' + tb.cat.label + '</span></p>' +
+          '<div class="gauge"><div class="bar kid"><i></i><i></i><i></i><i></i></div><span class="marker" style="left:' + Math.max(1, Math.min(99, tb.pct)) + '%"></span></div>' +
+          '<p style="margin-top:26px">Your BMI is at the <b>' + pctText + ' percentile</b> for ' + (m.sex === 'male' ? 'boys' : 'girls') + ' of the same age: about ' + Math.round(tb.pct) + ' out of 100 have a lower BMI.</p>' +
+          '<p>For your height (' + Core.fmtHeight(m.cm, u) + ') and age (' + ageText + '), the healthy weight range is about <b>' + Core.fmtWeight(tb.minKg, u) + ' – ' + Core.fmtWeight(tb.maxKg, u) + '</b> (5th to 85th percentile).</p>' +
+          '<p class="small">BMI for children and teens is compared with the CDC growth charts (BMI-for-age, 2 to 20 years, 2000 reference) for your age and sex: underweight is below the 5th percentile, healthy weight is the 5th to below the 85th, overweight is the 85th to below the 95th, and obesity is the 95th or higher. BMI is a screening tool, not a diagnosis; a doctor looks at growth over time.</p>';
+      }
+    } else {
+      const cat = Core.bmiCategory(bmi), rg = Core.healthyWeightRange(m.cm), bf = Core.bodyFat(raw, m.age, m.sex);
+      key = cat.key;
+      h += '<p><span class="status" style="background:' + cat.color + '">' + cat.label + '</span></p>' +
+        '<div class="gauge"><div class="bar"><i></i><i></i><i></i><i></i></div><span class="marker" style="left:' + Core.gaugePos(bmi) + '%"></span></div>' +
+        '<div class="scale"><span>Under</span><span>Normal</span><span>Over</span><span>Obese</span></div>' +
+        '<p>' + cat.desc + '</p>' +
+        '<p>For your height (' + Core.fmtHeight(m.cm, u) + '), a healthy weight is about <b>' + Core.fmtWeight(rg.min, u) + ' – ' + Core.fmtWeight(rg.max, u) + '</b>.</p>' +
+        (bf === null ? '' : '<p>Estimated body fat: about <b>' + bf.toFixed(1) + '%</b> (Deurenberg estimate, typically within 4–5 percentage points).</p>') +
+        (m.bracket === 'senior' ? '<p class="small">BMI is less reliable after 65 because muscle declines with age. Consider waist size and strength alongside BMI, and discuss it with your doctor.</p>' : '');
+    }
+    h += '<p class="small">BMI does not measure body fat, so very muscular people may read high.</p>' +
+      '<div class="sub left"><h3>Recommended Routine</h3><div class="tabs"><button type="button" class="on" data-tab="ex">Exercise</button><button type="button" data-tab="diet">Diet</button></div>' +
+      '<div class="tabpanel" data-panel="ex">' + exerciseHTML(m.bracket, key) + '</div>' +
+      '<div class="tabpanel hidden" data-panel="diet">' + dietHTML(m.bracket, key, m.age) + '</div>' +
+      '<p class="small">General guidance based on WHO recommendations. See a doctor before starting a new program if you have a medical condition.</p></div>' +
+      hrCard(m) + glossary(m.bracket) +
+      '<button class="back again" type="button" data-again="bmi">↻ Calculate Again</button>';
+    $('#bmiResult').innerHTML = h;
+  }
+
+  /* ---------------- calories ---------------- */
+  function renderCal(){
+    const m = model.cal, c = Core.calories(m.bracket, m.sex, m.age, m.kg, m.cm, m.activity), w = Core.whoLimits(c.maintain);
+    let h = '<p style="margin:0">Your Daily Calorie Need</p><span class="chip">' + Core.LABELS[m.bracket] + '</span>' +
+      '<h1>' + fmt(c.maintain) + '</h1><p style="margin:0">Calories/day</p>' +
+      '<p>' + (Core.isYouth(m.bracket) ? 'Estimated energy for healthy growth at this age, size and activity level.' : 'Estimated calories to maintain your current weight.') + '</p>';
+    if (m.bracket === 'adult'){
+      h += '<div class="sub"><h3>Calorie Goals</h3><div class="trio"><div><b>' + fmt(c.lose) + '</b><span>Lose weight</span></div><div class="hl"><b>' + fmt(c.maintain) + '</b><span>Maintain</span></div><div><b>' + fmt(c.gain) + '</b><span>Gain (lean)</span></div></div>' +
+        '<p class="small">' + (c.lose < 1200 ? 'Your weight-loss target is below 1,200 kcal, which is generally not recommended without medical supervision. Consider a slower deficit.' : 'Weight loss uses a 500 kcal deficit, never below your resting rate (' + fmt(c.bmr) + ' kcal). Lean gain adds 300 kcal.') + '</p></div>';
+    } else if (m.bracket === 'senior'){
+      h += '<div class="sub"><p class="small" style="margin:0">Deliberate weight loss in older adults can also cost muscle and bone, so only cut calories with your doctor’s guidance. If you are losing weight without trying, mention it to your doctor.</p></div>';
+    } else {
+      h += '<div class="sub"><p class="small" style="margin:0">Children and teens are still growing, so do not cut calories to lose weight without advice from a doctor. Eat enough to support growth and activity.</p></div>';
+    }
+    h += '<div class="sub"><h3>Suggested Diet Routine</h3><h4 style="margin-top:0">Daily macros (at maintenance)</h4>' +
+      '<div class="trio"><div><b>' + c.macros.protein + '</b><span>Protein (g)</span></div><div><b>' + c.macros.carbs + '</b><span>Carbs (g)</span></div><div><b>' + c.macros.fat + '</b><span>Fat (g)</span></div></div>' +
+      '<h4>WHO limits for ' + fmt(c.maintain) + ' kcal</h4>' +
+      li(Core.isYouth(m.bracket)
+        ? ['<b>Free sugars:</b> under ' + w.sugar10 + ' g a day (10% of energy); under ' + w.sugar5 + ' g gives extra benefit.',
+           '<b>Fats:</b> choose unsaturated fats and keep saturated fat low (under 10% of energy, about ' + w.satFat + ' g, is the WHO limit); children need enough fat for growth.',
+           '<b>Salt:</b> less than adults (scaled to energy needs). <b>Fruit and vegetables:</b> at least ' + (m.age < 10 ? 350 : 400) + ' g a day.']
+        : ['<b>Free sugars:</b> under ' + w.sugar10 + ' g a day (10% of energy); under ' + w.sugar5 + ' g gives extra benefit.',
+           '<b>Total fat:</b> ' + w.fatMin + '\u2013' + w.fatMax + ' g a day (15\u201330% of energy).',
+           '<b>Saturated fat:</b> under ' + w.satFat + ' g a day (10% of energy).',
+           '<b>Salt:</b> under 5 g a day. <b>Fruit and vegetables:</b> at least 400 g a day.']) +
+      '<h4>Meal split (kcal)</h4>' +
+      li(['<b>Breakfast (' + Math.round(c.split[0] * 100) + '%):</b> ' + fmt(c.meals.breakfast) + ' kcal', '<b>Lunch (' + Math.round(c.split[1] * 100) + '%):</b> ' + fmt(c.meals.lunch) + ' kcal',
+          '<b>Dinner (' + Math.round(c.split[2] * 100) + '%):</b> ' + fmt(c.meals.dinner) + ' kcal', '<b>Snacks (' + Math.round((1 - c.split[0] - c.split[1] - c.split[2]) * 100) + '%):</b> ' + fmt(c.meals.snacks) + ' kcal']) +
+      '<h4>' + (m.bracket === 'adult' ? 'Plate guide' : focusLabel(m.bracket)) + '</h4>' +
+      li(Core.isYouth(m.bracket) ? youthFocus(m.bracket) : m.bracket === 'senior' ? DIET_SENIOR :
+         ['<b>Build each plate:</b> half vegetables and fruit, a quarter lean protein, a quarter whole grains or starchy carbs.', '<b>Protein sources:</b> fish, chicken, eggs, tofu, beans, lentils, low-fat dairy.', '<b>Limit:</b> sugary drinks, deep-fried food and heavily processed snacks.']) +
+      '<p class="small">' + (Core.isYouth(m.bracket)
+        ? 'Calories for children and teens use the US Institute of Medicine (2005) equation for ages 3–18, based on sex, age, weight, height and activity. Macros are 15% protein, 27% fat, 58% carbs.'
+        : 'Calories use the Mifflin-St Jeor equation (gender, age, weight, height) multiplied by your activity level. Protein is set at ' + (m.bracket === 'senior' ? '1.2' : '1.0') + ' g per kg and fat at 25% of calories.') +
+      ' Real needs vary (about plus or minus 10%), so adjust based on how your weight changes over 2–3 weeks.</p></div>' +
+      hrCard(m) + glossary(m.bracket) +
+      '<button class="back again" type="button" data-again="cal">↻ Calculate Again</button>';
+    $('#calResult').innerHTML = h;
+  }
+
+  /* ----------------  water ---------------- */
+  function renderWater(){
+    const m = model.water, ml = Core.water(m.bracket, m.sex, m.age, m.kg), d = Core.waterDisplay(ml, state.unit);
+    const routine = {
+      child: ['<b>Morning:</b> a glass of water with breakfast.', '<b>School day:</b> a refillable bottle to sip between lessons.', '<b>Play and sport:</b> offer water before, during and after active play, a few sips every 15\u201320 minutes, and more in hot weather.', '<b>Choose:</b> water or milk instead of soda and sweetened juice.', '<b>Check:</b> pale yellow urine usually means a child is well hydrated.'],
+      teen: ['<b>Morning:</b> a glass of water with breakfast.', '<b>School day:</b> carry a refillable bottle and sip between classes.', '<b>Sport and exercise:</b> drink before, during and after, roughly 150–250 mL every 15–20 minutes of hard play, more in hot weather.', '<b>Choose:</b> water or milk instead of soda, energy drinks and sweetened juice.', '<b>Check:</b> pale yellow urine usually means you are well hydrated.'],
+      adult: ['<b>On waking:</b> 1 glass (about 250 mL) to start the day.', '<b>Spread it out:</b> roughly 1 glass every 2 hours while awake instead of large amounts at once.', '<b>With meals:</b> a glass before or with each meal.', '<b>Exercise:</b> add about 400–800 mL per hour of activity, more in hot weather.', '<b>Check:</b> pale yellow urine usually means you are well hydrated.'],
+      senior: ['<b>Do not wait for thirst:</b> the sense of thirst weakens with age, so sip regularly, for example a small glass every 1–2 hours while awake.', '<b>Make it easy:</b> keep a bottle or glass in view and link drinking to routines (waking, meals, medicines, TV breaks).', '<b>Foods count:</b> soups, fruit and vegetables add fluid.', '<b>Hot weather and illness:</b> drink more during heat, fever, vomiting or diarrhoea.', '<b>Check:</b> pale yellow urine usually means you are well hydrated; dark urine, dizziness or confusion can signal dehydration, so seek advice.', '<b>Medical conditions:</b> if you have heart or kidney disease or take water pills (diuretics), follow your doctor’s fluid advice.']
+    }[m.bracket];
+    const basis = Core.isYouth(m.bracket)
+      ? 'For children and teens, this uses the US Institute of Medicine adequate intake of total water for your age and sex, less the roughly 20% that comes from food.'
+      : 'Your amount is based on gender and body weight (30 mL per kg for males, 27 mL per kg for females).';
+    const h = '<p style="margin:0">Your Daily Water Need</p><span class="chip">' + Core.LABELS[m.bracket] + '</span>' +
+      '<div class="big">' + d.big + ' <span style="font-size:28px">' + d.unit + '</span></div><p>' + d.sub + '</p>' +
+      '<p>Estimated daily water intake from drinks (' + fmt(ml) + ' mL). Units: ' + UNIT_LABEL[state.unit] + '.</p>' +
+      '<div class="sub"><h3>Daily Water Routine</h3>' + li(routine) +
+      '<p class="small">' + basis + ' Food and other drinks also contribute to your fluid intake. If you have a condition that limits fluids, follow your doctor’s advice instead.</p></div>' +
+      hrCard(m) + glossary(m.bracket) +
+      '<button class="back again" type="button" data-again="water">↻ Calculate Again</button>';
+    $('#waterResult').innerHTML = h;
+  }
+
+  const RENDER = { bmi: renderBMI, cal: renderCal, water: renderWater };
+
+  function run(p, needHeight){
+    const v = readInputs(p, needHeight);
+    if (!v) return;
+    if (p === 'cal') v.activity = $('#calActivity').value;
+    model[p] = v;
+    RENDER[p]();
+    const el = $('#' + p + 'Result');
+    el.classList.remove('hidden');
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+  }
+  function guarded(p, needHeight){
+    return function(){ try { run(p, needHeight); } catch (e) { setErr(p, 'Something went wrong: ' + e.message); } };
+  }
+
+  
+  window.calculateBMI = guarded('bmi', true);
+  window.calculateCalories = guarded('cal', true);
+  window.calculateWater = guarded('water', false);
+
+  $('#bmiBtn').addEventListener('click', window.calculateBMI);
+  $('#calBtn').addEventListener('click', window.calculateCalories);
+  $('#waterBtn').addEventListener('click', window.calculateWater);
+  [['bmi', 'calculateBMI'], ['cal', 'calculateCalories'], ['water', 'calculateWater']].forEach(pair => {
+    $('#' + pair[0] + 'Panel').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT'){ e.preventDefault(); window[pair[1]](); }
+    });
+  });
+
+  /* ---------------- global click handling ---------------- */
+  document.addEventListener('click', e => {
+    const t = e.target;
+    const unitBtn = t.closest('[data-unit]'); if (unitBtn){ setUnit(unitBtn.dataset.unit); return; }
+    const themeBtn = t.closest('[data-theme-btn]'); if (themeBtn){ applyTheme(themeBtn.dataset.themeBtn); return; }
+    const tab = t.closest('[data-tab]');
+    if (tab){
+      const box = tab.closest('.sub');
+      box.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b === tab));
+      box.querySelectorAll('[data-panel]').forEach(pn => pn.classList.toggle('hidden', pn.dataset.panel !== tab.dataset.tab));
+      return;
+    }
+    const again = t.closest('[data-again]');
+    if (again){
+      const p = again.dataset.again;
+      $$('#' + p + 'Panel input').forEach(i => { i.value = ''; });
+      $$('#' + p + 'Panel select').forEach(s => { s.selectedIndex = 0; s.dispatchEvent(new Event('change', { bubbles: true })); });
+      $$('#' + p + 'Panel .hrlive').forEach(h => { h.className = 'hrlive'; h.innerHTML = ''; });
+      model[p] = null; $('#' + p + 'Result').classList.add('hidden'); setErr(p, '');
+      if (p === 'bmi') $('#bmiMonthsBox').classList.add('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  /* ---------------- start ---------------- */
+  ['bmi', 'cal', 'water'].forEach(p => renderFields(p));
+  $('#bmiAge').addEventListener('input', () => {
+    const a = Core.parseInteger($('#bmiAge').value);
+    $('#bmiMonthsBox').classList.toggle('hidden', !(a >= 6 && a <= 17));
+  });
+  ['bmi', 'cal', 'water'].forEach(p => {
+    const hideStale = () => { if (model[p]){ model[p] = null; $('#' + p + 'Result').classList.add('hidden'); } };
+    $('#' + p + 'Panel').addEventListener('input', hideStale);
+    $('#' + p + 'Panel').addEventListener('change', hideStale);
+  });
+  syncToolbars();
+})();
+</script>
+
+<script>
+/* ---------------- Dictionary (plain-language definitions) ---------------- */
+(function () {
+  const D = [
+    ['Body and BMI', 'BMI (body mass index)', 'Your weight in kilograms divided by your height in metres squared. For adults, under 18.5 is underweight, 18.5 to 24.9 is a healthy weight, 25 to 29.9 is overweight and 30 or more is obesity. It is a screening number, not a diagnosis.'],
+    ['Body and BMI', 'Underweight, healthy weight, overweight, obesity', 'The adult BMI groups used by the WHO. They estimate weight-related health risk, but they do not measure body fat directly.'],
+    ['Body and BMI', 'BMI-for-age percentile', 'For ages 6 to 17, BMI is compared with other children of the same age and sex on the CDC growth charts. Below the 5th percentile is underweight, 5th to below 85th is healthy weight, 85th to below 95th is overweight and 95th or higher is obesity.'],
+    ['Body and BMI', 'Percentile', 'A rank out of 100. The 63rd percentile means a BMI higher than about 63 out of 100 children of the same age and sex. The 50th percentile is the average.'],
+    ['Body and BMI', 'Healthy weight range', 'The weights at your height that give a BMI in the healthy range (18.5 to 24.9 for adults; the 5th to below the 85th percentile for children and teens).'],
+    ['Body and BMI', 'Estimated body fat', 'An estimate of how much of your body weight is fat, worked out from BMI, age and sex (the Deurenberg formula). It is usually within 4 to 5 percentage points, so treat it as a rough guide.'],
+    ['Body and BMI', 'Gender (why CORE asks)', 'Energy needs, body fat, water needs and growth charts differ between males and females, so CORE uses your choice in its formulas.'],
+    ['Body and BMI', 'Older adult (senior)', 'WHO guidelines use 65 years and above for older adults. CORE gives seniors their own exercise and diet advice.'],
+    ['Body and BMI', 'Sarcopenia', 'The gradual loss of muscle mass and strength with age. Strength exercise and enough protein help slow it.'],
+
+    ['Calories and food', 'Calorie (kcal)', 'A unit of energy in food. The "calories" on food labels are kilocalories (kcal). One kcal is the energy needed to warm 1 kg of water by 1 °C.'],
+    ['Calories and food', 'BMR (basal metabolic rate)', 'The energy your body uses at complete rest just to stay alive (breathing, blood circulation, body temperature). CORE estimates it with the Mifflin-St Jeor equation.'],
+    ['Calories and food', 'Maintenance calories (TDEE)', 'The calories you need each day to stay at the same weight: your BMR multiplied by an activity factor. Eating more than this gains weight over time; eating less loses it.'],
+    ['Calories and food', 'Activity level', 'How active you are in a normal week. Sedentary (×1.2), lightly active (×1.375), moderately active (×1.55), very active (×1.725) and extra active (×1.9) are multipliers applied to your BMR. Pick the one that matches an average week, not your best week.'],
+    ['Calories and food', 'Estimated energy requirement (EER)', 'The US Institute of Medicine equation CORE uses for ages 6 to 17. It includes a small allowance for growth, which is why children and teens get no weight-loss target.'],
+    ['Calories and food', 'Weight-loss and weight-gain targets', 'For adults, the loss target is about 500 kcal a day below maintenance (never below your BMR) and the gain target is about 300 kcal above. Seniors, children and teens are shown a maintenance figure only.'],
+    ['Calories and food', 'Macronutrients (macros)', 'The three nutrients that supply energy: protein, carbohydrates and fat. CORE shows your daily grams of each, based on your calorie need.'],
+    ['Calories and food', 'Protein', 'A nutrient (4 kcal per gram) that builds and repairs muscle, skin and other tissue. Good sources are fish, poultry, eggs, dairy, beans, lentils, tofu and nuts.'],
+    ['Calories and food', 'Carbohydrates', 'A nutrient (4 kcal per gram) that is the body’s main fuel. Choose whole grains, vegetables, fruit and beans more often than refined starches and sugary foods.'],
+    ['Calories and food', 'Fat', 'A nutrient (9 kcal per gram) needed for energy, absorbing some vitamins and healthy cells. It supplies about 15 to 30% of energy in a healthy adult diet.'],
+    ['Calories and food', 'Unsaturated fat', 'The healthier kind of fat, found in fish, nuts, seeds, avocado and olive, sunflower and canola oil.'],
+    ['Calories and food', 'Saturated fat', 'Fat found in butter, cheese, fatty meat, coconut oil and palm oil. WHO advises keeping it under 10% of daily energy.'],
+    ['Calories and food', 'Trans fat', 'Industrially produced fat found in some fried and baked foods. WHO advises avoiding it (under 1% of energy at most).'],
+    ['Calories and food', 'Free sugars', 'Sugars added to foods and drinks, plus sugars naturally present in honey, syrups, fruit juices and concentrates. WHO advises under 10% of daily energy, and under 5% for extra benefit.'],
+    ['Calories and food', 'Dietary fibre', 'The part of plant foods your body cannot digest. It supports digestion and keeps you full. Found in whole grains, vegetables, fruit, beans and nuts.'],
+    ['Calories and food', 'Salt and sodium', 'Salt is about 40% sodium. WHO advises adults to have under 5 g of salt (about 2 g of sodium) a day, and less for children. Too much raises blood pressure.'],
+    ['Calories and food', 'Potassium', 'A mineral that helps balance sodium and lower blood pressure. WHO advises at least 3.5 g a day for adults, from fruit, vegetables and beans.'],
+    ['Calories and food', 'Fruit and vegetables (400 g)', 'WHO advises at least 400 g a day (about five portions), not counting potatoes, cassava and other starchy roots. For ages 6 to 9 the amount is 350 g.'],
+    ['Calories and food', 'Meal split', 'A guide to how your daily calories can be shared across breakfast, lunch, dinner and snacks.'],
+
+    ['Heart rate', 'Heart rate (BPM)', 'How many times your heart beats in one minute, written as beats per minute (bpm).'],
+    ['Heart rate', 'Resting heart rate', 'Your heart rate when you are seated, calm and rested. To measure it, sit quietly for 5 minutes, count your pulse for 30 seconds and double it (or count a full minute). A lower resting rate usually goes with a fitter heart.'],
+    ['Heart rate', 'Pulse', 'The beat of your heart that you can feel at the wrist (below the thumb) or on the side of the neck.'],
+    ['Heart rate', 'Heart rate colours in CORE', 'Green: 60 to 100 bpm, the usual resting range. Yellow: 101 to 135 or 40 to 59 bpm, outside the usual range so measure again and watch it. Red: 136 bpm or more, or under 40 bpm, so see a doctor. Hard exercise raises your heart rate normally; the colours are for a resting reading.'],
+    ['Heart rate', 'Tachycardia', 'A resting heart rate above 100 bpm.'],
+    ['Heart rate', 'Bradycardia', 'A resting heart rate below 60 bpm. It is common and harmless in well-trained people, but see a doctor if you feel dizzy or faint.'],
+    ['Heart rate', 'Maximum heart rate', 'The highest rate your heart can reach in hard exercise. CORE estimates it as 208 − 0.7 × age (Tanaka formula). It can be off by about 10 bpm.'],
+    ['Heart rate', 'Heart-rate reserve (Karvonen)', 'Your maximum heart rate minus your resting heart rate. For adults, training zones are a percentage of this reserve added back to your resting rate.'],
+    ['Heart rate', 'Target heart-rate zones', 'Ranges that show how hard your heart is working: light (warm-up), moderate (most cardio) and vigorous (hard efforts). For children and teens the zones are percentages of maximum heart rate.'],
+    ['Heart rate', 'Talk test', 'A simple effort check. At moderate effort you can talk but not sing. At vigorous effort you can say only a few words before pausing for breath.'],
+
+    ['Exercise', 'Aerobic activity', 'Rhythmic, continuous movement using large muscles that raises your heart rate, such as brisk walking, cycling, swimming, running or dancing.'],
+    ['Exercise', 'Muscle-strengthening activity', 'Exercise that makes your muscles work harder than usual, such as lifting weights, resistance bands, push-ups, climbing stairs or standing up from a chair repeatedly.'],
+    ['Exercise', 'Bone-strengthening activity', 'Impact activity that loads the bones, such as jumping, skipping, hopping and running. It is especially important for children and teens.'],
+    ['Exercise', 'Moderate-intensity activity', 'Effort of about 5 to 6 out of 10: you breathe harder but can still talk. Examples are brisk walking, easy cycling and water aerobics.'],
+    ['Exercise', 'Vigorous-intensity activity', 'Effort of about 7 to 8 out of 10: you can say only a few words at a time. Examples are running, fast cycling and swimming laps. It counts double toward weekly minutes.'],
+    ['Exercise', 'MET', 'A measure of effort. 1 MET is the energy you use sitting quietly. Moderate activity is about 3 to 5.9 METs and vigorous activity is 6 METs or more.'],
+    ['Exercise', 'Sedentary behaviour', 'Time awake spent sitting, reclining or lying with very little energy use, such as watching TV or desk work. WHO advises limiting it and breaking it up.'],
+    ['Exercise', 'Multicomponent activity', 'A routine that mixes aerobic, strength and balance exercise, such as tai chi, dance or a balance-and-strength class. WHO recommends it for older adults.'],
+    ['Exercise', 'Functional balance training', 'Exercises that help you stay steady in everyday movements, such as standing on one leg, heel-to-toe walking and getting up from a chair. It helps prevent falls.'],
+    ['Exercise', 'Repetitions and sets', 'A repetition (rep) is one complete movement of an exercise. A set is a group of reps done without resting, for example one set of 10 reps.'],
+    ['Exercise', 'Warm-up and cool-down', 'A warm-up is 5 minutes of easy movement before exercise to prepare the body. A cool-down is 5 minutes of easy movement and stretching afterwards.'],
+
+    ['Water and units', 'Hydration', 'Having enough water in your body. Drinking enough water supports temperature control, digestion and energy.'],
+    ['Water and units', 'Dehydration', 'Not having enough water in the body. Signs include thirst, dark yellow urine, headache, dry mouth and tiredness. Pale yellow urine usually means you are well hydrated.'],
+    ['Water and units', 'Daily water target', 'The amount of drinking water CORE suggests. For adults and seniors it is 30 mL per kg of body weight for males and 27 mL per kg for females. For children and teens it comes from US Institute of Medicine intake values.'],
+    ['Water and units', 'Water from food', 'About 20% of the water you take in comes from food such as fruit, vegetables and soup, so your drinking target is lower than your total water need.'],
+    ['Water and units', 'Adequate intake (AI)', 'The daily amount of a nutrient (here, water) that healthy people typically take in, used when there is not enough evidence to set an exact requirement.'],
+    ['Water and units', 'Glass of water', 'CORE counts one glass as 250 mL (about 8 US fl oz).'],
+    ['Water and units', 'Metric, US and UK units', 'Metric uses kilograms, centimetres and litres. US uses pounds, feet and inches, and US gallons, fl oz and cups. UK uses stone and pounds, feet and inches, and UK pints and gallons. CORE converts everything to metric before calculating, so results match in every system.'],
+    ['Water and units', 'Stone (st)', 'A UK weight unit equal to 14 pounds (6.35 kg). A weight is written as stones and leftover pounds, for example 10 st 7 lb.'],
+    ['Water and units', 'Pound (lb)', 'A unit of weight equal to 0.4536 kg. Used in the US, and in the UK together with stone.'],
+    ['Water and units', 'Fluid ounce (fl oz)', 'A unit of liquid volume. A US fl oz is 29.57 mL and a UK fl oz is 28.41 mL.'],
+    ['Water and units', 'Pint and gallon', 'A UK pint is 568 mL and a UK gallon is 4.546 L. A US gallon is smaller, 3.785 L.'],
+
+    ['Measurements and units', 'How to switch units', 'Use the Metric / US / UK switch at the top of the main menu or of any calculator page. Choose it before you type. If you switch after typing, CORE converts the numbers you already entered, so nothing needs retyping. Your choice is remembered on this device.'],
+    ['Measurements and units', 'Metric system: how to use it', 'Choose Metric. Enter weight in kilograms (kg), for example 70 or 70.5, and height in centimetres (cm), for example 175 (not 1.75). Water results appear in litres (L) and millilitres (mL). Both a decimal point and a decimal comma are accepted.'],
+    ['Measurements and units', 'US system: how to use it', 'Choose US. Enter weight in pounds (lb), and height in two boxes: feet first, then inches (0 to 11). For example 5 ft 9 in. Water results appear in US fluid ounces, cups and US gallons.'],
+    ['Measurements and units', 'UK system: how to use it', 'Choose UK. Enter weight in two boxes: stone first, then the leftover pounds (0 to 13), for example 10 st 7 lb. Height uses feet and inches, like the US system. Water results appear in UK pints, UK fluid ounces and UK gallons.'],
+    ['Measurements and units', 'Kilogram (kg) and gram (g)', 'The metric units of weight. 1 kg = 1,000 g = about 2.205 lb. CORE does all of its calculations in kilograms.'],
+    ['Measurements and units', 'Centimetre (cm) and metre (m)', 'The metric units of height. 100 cm = 1 m. A height of 1.75 m is 175 cm. BMI uses metres, and CORE converts for you.'],
+    ['Measurements and units', 'Foot and inch (ft, in)', 'Used for height in the US and UK. 1 ft = 12 in = 30.48 cm, and 1 in = 2.54 cm exactly. The inches box takes 0 to 11; 12 inches is 1 foot.'],
+    ['Measurements and units', 'Litre (L) and millilitre (mL)', 'The metric units of liquid volume. 1 L = 1,000 mL. One glass in CORE is 250 mL, so 1 L is 4 glasses.'],
+    ['Measurements and units', 'Quick conversions', '1 kg = 2.205 lb. 1 lb = 0.4536 kg. 1 stone = 14 lb = 6.35 kg. 1 in = 2.54 cm. 1 L = 33.8 US fl oz = 35.2 UK fl oz = 1.76 UK pints. 1 US cup = 236.6 mL.'],
+    ['Measurements and units', 'Why CORE converts to metric', 'All formulas (BMI, calories, water, heart rate) are defined in kilograms and centimetres. CORE converts whatever you type into metric once, so you get the same result in every system. A weight shown back in stone and pounds may be rounded to the nearest pound.'],
+
+    ['Sources and methods', 'WHO', 'The World Health Organization. CORE follows its global physical activity guidelines (2020) and its healthy diet recommendations.'],
+    ['Sources and methods', 'CDC growth charts', 'The US Centers for Disease Control and Prevention BMI-for-age charts (2000) used for the child and teen percentile.'],
+    ['Sources and methods', 'IOM', 'The US Institute of Medicine (now the National Academy of Medicine). CORE uses its 2005 energy equation and 2004 water intake values for children and teens.'],
+    ['Sources and methods', 'Mifflin-St Jeor', 'An equation that estimates BMR from weight, height, age and sex. CORE uses it for adults and seniors.']
+  ];
+  const ORDER = { bmi: 'Body and BMI', calorie: 'Calories and food', water: 'Water and units' };
+  const $ = s => document.querySelector(s);
+  const overlay = $('#dictOverlay'), list = $('#dictList'), search = $('#dictSearch'), fab = $('#dictBtn'), empty = $('#dictEmpty');
+  let lastFocus = null;
+
+  function render(q){
+    q = (q || '').trim().toLowerCase();
+    const active = document.querySelector('.screen.active');
+    const first = active ? ORDER[active.id] : null;
+    const cats = [];
+    D.forEach(e => { if (cats.indexOf(e[0]) < 0) cats.push(e[0]); });
+    if (first) cats.sort((a, b) => (a === first ? -1 : b === first ? 1 : 0));
+    let html = '', n = 0;
+    cats.forEach(c => {
+      const items = D.filter(e => e[0] === c && (!q || e[1].toLowerCase().indexOf(q) >= 0 || e[2].toLowerCase().indexOf(q) >= 0));
+      if (!items.length) return;
+      html += '<h4>' + c + '</h4><dl>' + items.map(e => '<dt>' + e[1] + '</dt><dd>' + e[2] + '</dd>').join('') + '</dl>';
+      n += items.length;
+    });
+    list.innerHTML = html;
+    empty.hidden = n > 0;
+  }
+  function open(){
+    lastFocus = document.activeElement; search.value = ''; render('');
+    overlay.hidden = false; document.body.style.overflow = 'hidden'; fab.hidden = true;
+    list.scrollTop = 0; $('#dictClose').focus();
+  }
+  function close(){
+    overlay.hidden = true; document.body.style.overflow = ''; fab.hidden = false;
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  fab.addEventListener('click', open);
+  $('#dictClose').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.hidden) close(); });
+  search.addEventListener('input', () => { render(search.value); list.scrollTop = 0; });
+})();
+</script>
+
+</body>
+</html>
